@@ -1,9 +1,10 @@
 import { uuidFromString, type Db } from '@account-hub/db'
+import { sql } from 'kysely'
 import type { Account, FindAccount } from 'oidc-provider'
 
 /** Looks up an active user. Projects get `sub` = the hub user id; Google's own `sub` never leaves the hub. */
 export function createFindAccount(db: Db): FindAccount {
-  return async (_ctx, sub): Promise<Account | undefined> => {
+  return async (ctx, sub): Promise<Account | undefined> => {
     let id: Buffer
     try {
       id = uuidFromString(sub)
@@ -13,6 +14,12 @@ export function createFindAccount(db: Db): FindAccount {
     const user = await db.selectFrom('users').select(['name', 'email', 'locale', 'picture_url'])
       .where('id', '=', id).where('disabled_at', 'is', null).executeTakeFirst()
     if (!user) return undefined
+    // the code exchange: remember that this user logged in to this project, before the project gets the token
+    const appId = ctx.oidc.route === 'token' ? ctx.oidc.client?.clientId : undefined
+    if (appId) {
+      await sql`INSERT INTO app_logins (user_id, app_id) VALUES (${id}, ${appId})
+        ON DUPLICATE KEY UPDATE last_login_at = CURRENT_TIMESTAMP(3)`.execute(db)
+    }
     return {
       accountId: sub,
       claims: () => ({

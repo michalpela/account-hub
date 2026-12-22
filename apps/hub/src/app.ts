@@ -7,6 +7,7 @@ import type { HubConfig } from './config.ts'
 import { createGoogleLogin, type GoogleLogin } from './google.ts'
 import { interactionRoutes, type LoginHandler } from './interactions.ts'
 import { googleCallbackPath, googleLogin } from './login.ts'
+import { membersApi } from './members.ts'
 import { pageLocale, renderErrorPage } from './oidc/pages.ts'
 import { createProvider } from './oidc/provider.ts'
 import { DEFAULT_LIMITS, rateLimit, type Limits } from './rate-limit.ts'
@@ -72,6 +73,7 @@ export function createHubApp({ config, db, google, login, log = createLogger(), 
   app.get('/interaction/:uid', limit('login'))
   app.post('/interaction/*rest', sameOriginPost(config.issuer))
 
+  app.use(membersApi({ db, issuer: config.issuer, audit, limit: limits.api }))
   app.use(viaGoogle.router(provider))
   app.use(interactionRoutes(provider, login ?? viaGoogle.handler))
   app.use(provider.callback())

@@ -87,6 +87,18 @@ export interface GoogleLoginsTable {
   expires_at: Date
 }
 
+export interface AppLoginsTable {
+  user_id: Buffer
+  app_id: string
+  first_login_at: CreatedAt
+  last_login_at: ColumnType<Date, Date | undefined, Date>
+}
+
+export interface ApiReplayTable {
+  jti_hash: Buffer
+  expires_at: Date
+}
+
 export interface Database {
   users: UsersTable
   apps: AppsTable
@@ -96,6 +108,8 @@ export interface Database {
   deletion_jobs: DeletionJobsTable
   audit_log: AuditLogTable
   google_logins: GoogleLoginsTable
+  app_logins: AppLoginsTable
+  api_replay: ApiReplayTable
 }
 
 export type User = Selectable<UsersTable>

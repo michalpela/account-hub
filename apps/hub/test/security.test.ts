@@ -25,6 +25,7 @@ beforeAll(async () => {
     authorize: { limit: 5, windowSeconds: 600 },
     login: { limit: 5, windowSeconds: 600 },
     token: { limit: 5, windowSeconds: 600 },
+    api: { limit: 5, windowSeconds: 600 },
   }, createLogger((line) => { logLines.push(line) }))
 })
 afterAll(async () => {
