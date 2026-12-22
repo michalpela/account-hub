@@ -31,5 +31,7 @@ export const en = {
     sessionExpired: 'Your login session has expired. Go back to the app and log in again.',
     generic: 'An unexpected error happened. Please try again later.',
     code: 'Error code: {{code}}',
+    tooManyRequestsTitle: 'Too many attempts',
+    tooManyRequests: 'There were too many attempts from your network. Please wait a few minutes and try again.',
   },
 } as const

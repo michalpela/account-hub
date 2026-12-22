@@ -31,10 +31,15 @@ export const renderErrorPage = (locale: Locale, kind: ErrorKind, code?: string) 
 <p>${t(kind === 'sessionExpired' ? 'error.sessionExpired' : 'error.generic')}</p>
 ${code ? html`<p class="muted">${t('error.code', { code })}</p>` : null}`)
 
+export const renderTooManyRequestsPage = (locale: Locale) =>
+  render(locale, (t) => t('error.tooManyRequestsTitle'), (t) => html`
+<h1>${t('error.tooManyRequestsTitle')}</h1>
+<p>${t('error.tooManyRequests')}</p>`)
+
 export type LoginProblem = 'cancelled' | 'failed' | 'emailNotVerified' | 'accountDisabled'
 
 /** Shown when a Google login did not work; the user can try again or go back to the project. */
-export function renderLoginProblemPage(locale: Locale, problem: LoginProblem, uid: string): string {
+export function renderLoginProblemPage(locale: Locale, problem: LoginProblem, uid: string, csrf: string): string {
   const retry = problem === 'cancelled' || problem === 'failed'
   return render(locale, (t) => t(problem === 'cancelled' ? 'login.cancelledTitle' : 'login.failedTitle'), (t) => html`
 <h1>${t(problem === 'cancelled' ? 'login.cancelledTitle' : 'login.failedTitle')}</h1>
@@ -44,6 +49,6 @@ export function renderLoginProblemPage(locale: Locale, problem: LoginProblem, ui
   } as const)[problem])}</p>
 <div class="actions">
 ${retry ? html`<a class="button" href="/interaction/${uid}">${t('login.retry')}</a>` : null}
-<form method="post" action="/interaction/${uid}/abort"><button type="submit" class="secondary">${t('login.backToApp')}</button></form>
+<form method="post" action="/interaction/${uid}/abort"><input type="hidden" name="csrf" value="${csrf}"><button type="submit" class="secondary">${t('login.backToApp')}</button></form>
 </div>`)
 }

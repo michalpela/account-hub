@@ -8,7 +8,9 @@ import * as client from 'openid-client'
 import { createHubApp } from '../src/app.ts'
 import type { HubConfig } from '../src/config.ts'
 import type { LoginHandler } from '../src/interactions.ts'
+import { createLogger, silentLogger, type Logger } from '@account-hub/web'
 import { createGoogleLogin } from '../src/google.ts'
+import type { Limits } from '../src/rate-limit.ts'
 import { FakeGoogle, GOOGLE, GOOGLE_CLIENT, proxyFetch } from './fake-google.ts'
 import { generateCookieKey, generateSigningKey, parseSigningKeys } from '../src/keys.ts'
 import { testDbConfig } from '@account-hub/db/testing'
@@ -48,12 +50,12 @@ export type TestHub = {
  * Starts the hub on a random port. With `login` the Google step is replaced by that function;
  * without it the hub logs in through a fake Google.
  */
-export async function startHub(db: Db, login?: LoginHandler): Promise<TestHub> {
+export async function startHub(db: Db, login?: LoginHandler, limits?: Limits, log?: Logger): Promise<TestHub> {
   const config = await testConfig()
   const google = login ? undefined : new FakeGoogle()
   await google?.start()
   const app = createHubApp({
-    config, db, log: process.env['HUB_TEST_LOG'] ? console.error : () => undefined,
+    config, db, log: log ?? (process.env['HUB_TEST_LOG'] ? createLogger() : silentLogger), ...(limits ? { limits } : {}),
     ...(login ? { login } : {}),
     ...(google ? { google: createGoogleLogin({ ...GOOGLE_CLIENT, issuer: GOOGLE, fetch: google.fetch }) } : {}),
   })
@@ -169,12 +171,24 @@ export class Browser {
     throw new Error('Too many redirects')
   }
 
-  /** Sends a form like a browser does and follows the redirects. */
-  submit(url: string, fields: Record<string, string> = {}): Promise<{ url: string; response: Response }> {
+  /** Sends a form like a browser does (with Origin) and follows the redirects. */
+  submit(url: string, fields: Record<string, string> = {}, origin = new URL(url).origin): Promise<{ url: string; response: Response }> {
     return this.follow(url, {
       method: 'POST', body: new URLSearchParams(fields).toString(),
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      headers: { 'content-type': 'application/x-www-form-urlencoded', origin },
     })
+  }
+
+  /** Reads the action and hidden fields of the form in a page that posts to a URL matching `action`. */
+  static form(page: string, action: RegExp): { action: string; fields: Record<string, string> } {
+    for (const match of page.matchAll(/<form[^>]*action="([^"]+)"[^>]*>([\s\S]*?)<\/form>/g)) {
+      const [, formAction = '', inner = ''] = match
+      if (!action.test(formAction)) continue
+      const fields: Record<string, string> = {}
+      for (const input of inner.matchAll(/<input[^>]*name="([^"]+)"[^>]*value="([^"]*)"/g)) fields[input[1] ?? ''] = input[2] ?? ''
+      return { action: formAction, fields }
+    }
+    throw new Error(`No form posting to ${String(action)}`)
   }
 }
 
@@ -192,4 +206,17 @@ export async function startLogin(config: client.Configuration, c: TestClient, sc
     code_challenge: await client.calculatePKCECodeChallenge(verifier), code_challenge_method: 'S256', ...extra,
   })
   return { url: url.href, verifier, state, nonce }
+}
+
+/** Waits until `check` passes, for writes that happen in the background (audit log). */
+export async function eventually<T>(check: () => Promise<T>, timeoutMs = 2000): Promise<T> {
+  const end = Date.now() + timeoutMs
+  for (;;) {
+    try {
+      return await check()
+    } catch (error) {
+      if (Date.now() > end) throw error
+      await new Promise((resolve) => setTimeout(resolve, 25))
+    }
+  }
 }

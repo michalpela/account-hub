@@ -26,7 +26,7 @@ afterAll(async () => {
 })
 
 beforeEach(async () => {
-  for (const table of ['oidc_store', 'user_apps', 'users', 'apps'] as const) await db.deleteFrom(table).execute()
+  for (const table of ['oidc_store', 'rate_limits', 'audit_log', 'user_apps', 'users', 'apps'] as const) await db.deleteFrom(table).execute()
   userId = await insertUser(db)
 })
 

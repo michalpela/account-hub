@@ -115,7 +115,9 @@ export function proxyFetch(origin: string, port: number): typeof fetch {
     const headers = new Headers(input instanceof Request ? input.headers : init?.headers)
     headers.set('x-forwarded-proto', 'https')
     headers.set('x-forwarded-host', url.host)
-    headers.set('x-forwarded-for', '203.0.113.10')
+    // like LiteSpeed: append the address of the connecting client to whatever the client sent
+    const forwarded = headers.get('x-forwarded-for')
+    headers.set('x-forwarded-for', forwarded ? `${forwarded}, 203.0.113.10` : '203.0.113.10')
     return fetch(new URL(url.pathname + url.search, `http://127.0.0.1:${port}`), {
       method: init?.method ?? (input instanceof Request ? input.method : 'GET'),
       headers,

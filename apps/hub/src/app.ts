@@ -1,13 +1,16 @@
 import type { Db } from '@account-hub/db'
-import { css, cssPath } from '@account-hub/web'
+import { createLogger, css, cssPath, type Logger } from '@account-hub/web'
 import { sql } from 'kysely'
 import express, { type Express, type NextFunction, type Request, type Response } from 'express'
+import { createAudit } from './audit.ts'
 import type { HubConfig } from './config.ts'
 import { createGoogleLogin, type GoogleLogin } from './google.ts'
 import { interactionRoutes, type LoginHandler } from './interactions.ts'
-import { googleLogin } from './login.ts'
-import { createProvider } from './oidc/provider.ts'
+import { googleCallbackPath, googleLogin } from './login.ts'
 import { pageLocale, renderErrorPage } from './oidc/pages.ts'
+import { createProvider } from './oidc/provider.ts'
+import { DEFAULT_LIMITS, rateLimit, type Limits } from './rate-limit.ts'
+import { sameOriginPost, securityHeaders } from './security.ts'
 
 export type HubDeps = {
   config: HubConfig
@@ -16,20 +19,39 @@ export type HubDeps = {
   google?: GoogleLogin
   /** Replaces the Google login completely (only in tests of the OIDC flow). */
   login?: LoginHandler
-  log?: (message: string, error?: unknown) => void
+  log?: Logger
+  limits?: Limits
 }
 
-export function createHubApp({ config, db, google, login, log = console.error }: HubDeps): Express {
+export function createHubApp({ config, db, google, login, log = createLogger(), limits = DEFAULT_LIMITS }: HubDeps): Express {
+  const audit = createAudit(db, log)
   const provider = createProvider(config, db)
+  provider.on('server_error', (_ctx, error) => { log.error('oidc server error', error) })
+  provider.on('grant.success', (ctx) => {
+    const code = ctx.oidc.entities.AuthorizationCode
+    void audit({ event: 'token.issued', userId: code?.accountId, appId: ctx.oidc.client?.clientId, ip: ctx.ip })
+  })
+  provider.on('grant.error', (ctx, error) => {
+    const oidc = ctx.oidc as typeof ctx.oidc | undefined
+    void audit({
+      event: 'token.failed', appId: oidc?.client?.clientId, ip: ctx.ip,
+      details: { error: (error as { error?: string }).error ?? 'unknown' },
+    })
+  })
+  provider.on('end_session.success', (ctx) => {
+    void audit({ event: 'logout', userId: ctx.oidc.session?.accountId, ip: ctx.ip })
+  })
+
   const viaGoogle = googleLogin({
-    db, issuer: config.issuer, log,
+    db, issuer: config.issuer, cookieKeys: config.cookieKeys, log, audit,
     google: google ?? createGoogleLogin(config.google),
   })
-  provider.on('server_error', (_ctx, error) => { log('oidc server_error', error) })
+  const limit = (name: keyof Limits) => rateLimit(db, audit, name, limits)
 
   const app = express()
   app.disable('x-powered-by')
   app.set('trust proxy', 1) // one hop: the LiteSpeed proxy on the hosting
+  app.use(securityHeaders(config.issuer))
 
   app.get('/health', async (_req, res) => {
     try {
@@ -44,6 +66,12 @@ export function createHubApp({ config, db, google, login, log = console.error }:
     res.type('text/css').set('cache-control', 'public, max-age=31536000, immutable').send(css)
   })
 
+  app.get('/auth', limit('authorize'))
+  app.post('/token', limit('token'))
+  app.get(googleCallbackPath, limit('login'))
+  app.get('/interaction/:uid', limit('login'))
+  app.post('/interaction/*rest', sameOriginPost(config.issuer))
+
   app.use(viaGoogle.router(provider))
   app.use(interactionRoutes(provider, login ?? viaGoogle.handler))
   app.use(provider.callback())
@@ -56,7 +84,7 @@ export function createHubApp({ config, db, google, login, log = console.error }:
     const name = error instanceof Error ? error.name : ''
     // the interaction cookie is missing or expired: the user should start the login again
     const status = name === 'SessionNotFound' ? 400 : 500
-    if (status === 500) log('request failed', error)
+    if (status === 500) log.error('request failed', error, { method: req.method, path: req.path })
     const locale = pageLocale(undefined, req.get('accept-language'))
     res.status(status).type('html').send(renderErrorPage(locale, status === 400 ? 'sessionExpired' : 'generic'))
   })

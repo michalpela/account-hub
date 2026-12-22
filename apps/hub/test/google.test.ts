@@ -26,7 +26,7 @@ afterAll(async () => {
 })
 
 beforeEach(async () => {
-  for (const table of ['oidc_store', 'google_logins', 'user_apps', 'users', 'apps'] as const) await db.deleteFrom(table).execute()
+  for (const table of ['oidc_store', 'google_logins', 'rate_limits', 'audit_log', 'user_apps', 'users', 'apps'] as const) await db.deleteFrom(table).execute()
   google().profile = { sub: '1001', email: 'Ala@Gmail.test', email_verified: true, name: 'Ala Kowalska', picture: 'https://img.test/a.png' }
   google().authorizationRequests = []
   c = await insertClient(db)
@@ -132,9 +132,9 @@ describe('Google login', () => {
     expect(response.status).toBe(200)
     const body = await response.text()
     expect(body).toContain('Logowanie przerwane')
-    const action = /action="([^"]+\/abort)"/.exec(body)?.[1]
-    expect(action).toBeDefined()
-    const back = await browser.submit(new URL(action ?? '', url).href)
+    const form = Browser.form(body, /\/abort$/)
+    expect(form.fields['csrf']).toMatch(/^[\w-]{43}$/)
+    const back = await browser.submit(new URL(form.action, url).href, form.fields)
     const callback = new URL(back.url)
     expect(callback.origin + callback.pathname).toBe(c.redirectUri)
     expect(callback.searchParams.get('error')).toBe('access_denied')

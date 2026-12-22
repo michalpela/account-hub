@@ -4,19 +4,22 @@ import { pickLocale } from '@account-hub/i18n'
 import express, { type Request, type Response, type Router } from 'express'
 import type Provider from 'oidc-provider'
 import * as client from 'openid-client'
+import type { Logger } from '@account-hub/web'
+import type { Audit } from './audit.ts'
 import type { GoogleLogin, GoogleProfile } from './google.ts'
 import type { LoginHandler } from './interactions.ts'
 import { pageLocale, renderErrorPage, renderLoginProblemPage, type LoginProblem } from './oidc/pages.ts'
+import { checkCsrfToken, csrfToken } from './security.ts'
 
 const LOGIN_TTL_MS = 10 * 60 * 1000
 const sha256 = (text: string) => createHash('sha256').update(text).digest()
 
 export const googleCallbackPath = '/auth/google/callback'
 
-type Deps = { db: Db; google: GoogleLogin; issuer: string; log: (message: string, error?: unknown) => void }
+type Deps = { db: Db; google: GoogleLogin; issuer: string; cookieKeys: string[]; log: Logger; audit: Audit }
 
 /** Finds the user by Google sub or creates one. Returns undefined for a blocked or deleted account. */
-async function upsertUser(db: Db, profile: GoogleProfile, locale: string): Promise<string | undefined> {
+async function upsertUser(db: Db, profile: GoogleProfile, locale: string): Promise<{ id: string; created: boolean } | undefined> {
   const name = profile.name ?? profile.email.split('@')[0] ?? profile.email
   const now = new Date()
   const existing = await db.selectFrom('users').select(['id', 'disabled_at'])
@@ -26,7 +29,7 @@ async function upsertUser(db: Db, profile: GoogleProfile, locale: string): Promi
     await db.updateTable('users')
       .set({ email: profile.email, name, picture_url: profile.picture ?? null, last_login_at: now })
       .where('id', '=', existing.id).execute()
-    return uuidToString(existing.id)
+    return { id: uuidToString(existing.id), created: false }
   }
   const id = uuidv7()
   try {
@@ -34,7 +37,7 @@ async function upsertUser(db: Db, profile: GoogleProfile, locale: string): Promi
       id, google_sub: profile.sub, email: profile.email, name, locale,
       picture_url: profile.picture ?? null, last_login_at: now,
     }).execute()
-    return uuidToString(id)
+    return { id: uuidToString(id), created: true }
   } catch (error) {
     // two first logins at the same time: the other one created the user
     if ((error as { code?: string }).code !== 'ER_DUP_ENTRY') throw error
@@ -42,7 +45,7 @@ async function upsertUser(db: Db, profile: GoogleProfile, locale: string): Promi
   }
 }
 
-export function googleLogin({ db, google, issuer, log }: Deps): { handler: LoginHandler; router: (provider: Provider) => Router } {
+export function googleLogin({ db, google, issuer, cookieKeys, log, audit }: Deps): { handler: LoginHandler; router: (provider: Provider) => Router } {
   const redirectUri = issuer + googleCallbackPath
 
   const handler: LoginHandler = async (_req, res, _provider, uid) => {
@@ -89,8 +92,11 @@ export function googleLogin({ db, google, issuer, log }: Deps): { handler: Login
         return
       }
       const locale = pageLocale(details.params['ui_locales'], acceptLanguage)
+      const appId = typeof details.params['client_id'] === 'string' ? details.params['client_id'] : undefined
       const problem = (status: number, kind: LoginProblem) => {
-        res.status(status).type('html').send(renderLoginProblemPage(locale, kind, details.uid))
+        if (kind !== 'cancelled') void audit({ event: 'login.failed', appId, ip: req.ip, details: { reason: kind } })
+        const csrf = csrfToken(cookieKeys, 'abort', details.uid)
+        res.status(status).type('html').send(renderLoginProblemPage(locale, kind, details.uid, csrf))
       }
 
       // one-time: the row is deleted whatever happens next
@@ -112,7 +118,7 @@ export function googleLogin({ db, google, issuer, log }: Deps): { handler: Login
         const callbackUrl = new URL(googleCallbackPath + new URL(req.originalUrl, issuer).search, issuer)
         profile = await google.finish(callbackUrl, { codeVerifier: saved.code_verifier, state, nonce: saved.nonce })
       } catch (error) {
-        log('google login failed', error)
+        log.warn('google login failed', { error })
         problem(400, 'failed')
         return
       }
@@ -123,18 +129,24 @@ export function googleLogin({ db, google, issuer, log }: Deps): { handler: Login
       // first login: the project's ui_locales, then the browser, then Google's locale
       const uiLocales = details.params['ui_locales']
       const userLocale = pickLocale(typeof uiLocales === 'string' ? uiLocales : undefined, acceptLanguage, profile.locale)
-      const accountId = await upsertUser(db, profile, userLocale)
-      if (!accountId) {
+      const user = await upsertUser(db, profile, userLocale)
+      if (!user) {
         problem(403, 'accountDisabled')
         return
       }
-      await provider.interactionFinished(req, res, { login: { accountId, amr: ['google'] } }, { mergeWithLastSubmission: false })
+      if (user.created) void audit({ event: 'user.created', userId: user.id, appId, ip: req.ip })
+      void audit({ event: 'login.succeeded', userId: user.id, appId, ip: req.ip })
+      await provider.interactionFinished(req, res, { login: { accountId: user.id, amr: ['google'] } }, { mergeWithLastSubmission: false })
     })
 
     // "Back to the app": ends the login and sends the user back to the project with access_denied
-    r.post('/interaction/:uid/abort', async (req: Request, res: Response) => {
+    r.post('/interaction/:uid/abort', express.urlencoded({ extended: false, limit: '2kb' }), async (req: Request, res: Response) => {
       const details = await provider.interactionDetails(req, res)
-      if (details.uid !== req.params['uid']) throw new Error('Interaction mismatch')
+      const body = req.body as Record<string, unknown> | undefined
+      if (details.uid !== req.params['uid'] || !checkCsrfToken(cookieKeys, 'abort', details.uid, body?.['csrf'])) {
+        res.status(403).type('text/plain').send('Invalid form')
+        return
+      }
       await provider.interactionFinished(req, res, {
         error: 'access_denied', error_description: 'The user cancelled the login',
       }, { mergeWithLastSubmission: false })

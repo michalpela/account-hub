@@ -32,5 +32,7 @@ export const pl = {
     sessionExpired: 'Sesja logowania wygasła. Wróć do aplikacji i zaloguj się ponownie.',
     generic: 'Wystąpił nieoczekiwany błąd. Spróbuj ponownie później.',
     code: 'Kod błędu: {{code}}',
+    tooManyRequestsTitle: 'Za dużo prób',
+    tooManyRequests: 'Z Twojej sieci było za dużo prób. Odczekaj kilka minut i spróbuj ponownie.',
   },
 } satisfies Messages
