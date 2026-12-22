@@ -1,0 +1,58 @@
+// npm run app -- <command>. Manages the projects (OIDC clients) of the hub. Run it where the database is.
+//   add <file.json> [--update]   add a project from a file, or change an existing one
+//   list                         show projects, their key ids and number of users
+//   keygen <app-id>              print a new key pair for a project (nothing is saved)
+import { readFileSync } from 'node:fs'
+import { createDb, dbConfigFromEnv, loadEnv } from '@account-hub/db'
+import { generateAppKey, listApps, parseAppSpec, saveApp } from '../apps.ts'
+
+const USAGE = 'Usage: app add <file.json> [--update] | app list | app keygen <app-id>'
+
+async function main(args: string[]): Promise<number> {
+  const [command, ...rest] = args
+  if (command === 'keygen') {
+    const id = rest[0] ?? ''
+    if (!/^[a-z][a-z0-9-]{1,39}$/.test(id)) {
+      console.error(USAGE)
+      return 2
+    }
+    const { privateJwk, publicJwk } = await generateAppKey(id)
+    console.log('# For the .env file of the project (keep it secret, never commit it):')
+    console.log(`HUB_CLIENT_KEY='${JSON.stringify(privateJwk)}'`)
+    console.log('')
+    console.log('# For "jwks.keys" in the app file given to the hub (public, safe to share):')
+    console.log(JSON.stringify(publicJwk))
+    return 0
+  }
+  if (command !== 'add' && command !== 'list') {
+    console.error(USAGE)
+    return 2
+  }
+  loadEnv()
+  const db = createDb(dbConfigFromEnv())
+  try {
+    if (command === 'list') {
+      for (const app of await listApps(db)) {
+        console.log(`${app.id}\t${app.disabled ? 'DISABLED' : 'active'}\t${String(app.users)} users\t${app.url}\tkeys: ${app.keys.join(', ')}`)
+      }
+      return 0
+    }
+    const file = rest.find((a) => !a.startsWith('--'))
+    const unknown = rest.filter((a) => a.startsWith('--') && a !== '--update')
+    if (!file || unknown.length) {
+      console.error(USAGE)
+      return 2
+    }
+    const spec = parseAppSpec(readFileSync(file, 'utf8'))
+    const done = await saveApp(db, spec, { update: rest.includes('--update') })
+    console.log(`App "${spec.id}" ${done}.`)
+    return 0
+  } finally {
+    await db.destroy()
+  }
+}
+
+main(process.argv.slice(2)).then((code) => { process.exitCode = code }, (error: unknown) => {
+  console.error(error instanceof Error ? error.message : error)
+  process.exitCode = 1
+})

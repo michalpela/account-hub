@@ -1,0 +1,16 @@
+{
+  "id": "rozliczka",
+  "name": "Rozliczka",
+  "description": "Shared expenses",
+  "url": "https://rozliczka.pepelke.com/",
+  "redirect_uris": ["https://rozliczka.pepelke.com/auth/callback"],
+  "post_logout_redirect_uris": ["https://rozliczka.pepelke.com/"],
+  "jwks": {
+    "keys": [
+      { "kty": "EC", "crv": "P-256", "x": "<public x>", "y": "<public y>", "kid": "<kid from app keygen>", "alg": "ES256", "use": "sig" }
+    ]
+  },
+  "scopes": ["openid", "profile", "email"],
+  "delete_url": "https://rozliczka.pepelke.com/api/hub/delete-user",
+  "listed": true
+}

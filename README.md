@@ -27,6 +27,19 @@ npm run dev:hub    # hub on http://localhost:3000
 
 The tests wipe the `account_hub_test` database. The test database name must end with `_test`.
 
+## Adding a project
+
+A project (an OIDC client) logs in to the hub with its own key pair; the hub keeps only the public key.
+
+```sh
+npm run app -- keygen rozliczka        # prints the private key for the project .env and the public key
+npm run app -- add rozliczka.json      # see apps/hub/examples/app.example.json
+npm run app -- add rozliczka.json --update   # change settings, add or remove a key
+npm run app -- list
+```
+
+On the server the same commands are `node app.js ...` in the hub folder.
+
 ## Security
 
 See [SECURITY.md](SECURITY.md).

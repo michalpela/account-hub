@@ -1,0 +1,141 @@
+import { type Db, type App } from '@account-hub/db'
+import { exportJWK, generateKeyPair, type JWK } from 'jose'
+import { z } from 'zod'
+
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
+
+/** An https URL (http only for local development), without user info, fragment or wildcards. */
+const SafeUrl = z.string().max(500).superRefine((text, ctx) => {
+  let url: URL
+  try {
+    url = new URL(text)
+  } catch {
+    ctx.addIssue({ code: 'custom', message: 'not a valid URL' })
+    return
+  }
+  const local = LOCAL_HOSTS.has(url.hostname)
+  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && local)) {
+    ctx.addIssue({ code: 'custom', message: 'must use https (http only for localhost)' })
+  }
+  if (url.username || url.password) ctx.addIssue({ code: 'custom', message: 'must not contain a user name or password' })
+  if (url.hash || text.includes('#')) ctx.addIssue({ code: 'custom', message: 'must not contain a fragment (#)' })
+  if (text.includes('*')) ctx.addIssue({ code: 'custom', message: 'must not contain wildcards' })
+  if (url.href !== text) ctx.addIssue({ code: 'custom', message: `must be written in its normal form: ${url.href}` })
+})
+
+/** Only public P-256 keys: a key with a private part ("d") must never be stored in the hub. */
+const PublicEcJwk = z.object({
+  kty: z.literal('EC'),
+  crv: z.literal('P-256'),
+  x: z.string().regex(/^[\w-]{43}$/),
+  y: z.string().regex(/^[\w-]{43}$/),
+  kid: z.string().regex(/^[A-Za-z0-9_.-]{4,64}$/),
+  alg: z.literal('ES256').optional(),
+  use: z.literal('sig').optional(),
+}).strict()
+
+const SCOPES = ['openid', 'profile', 'email'] as const
+
+export const AppSpec = z.object({
+  id: z.string().regex(/^[a-z][a-z0-9-]{1,39}$/, 'lower case letters, digits and "-", starting with a letter, 2-40 characters'),
+  name: z.string().trim().min(1).max(100),
+  description: z.string().trim().max(500).optional(),
+  url: SafeUrl,
+  redirect_uris: z.array(SafeUrl).min(1).max(10),
+  post_logout_redirect_uris: z.array(SafeUrl).max(10).default([]),
+  jwks: z.object({ keys: z.array(z.unknown()).min(1).max(5) }).strict().transform((jwks, ctx) => {
+    const keys: z.infer<typeof PublicEcJwk>[] = []
+    for (const [i, key] of jwks.keys.entries()) {
+      if (typeof key === 'object' && key !== null && 'd' in key) {
+        ctx.addIssue({ code: 'custom', path: ['keys', i], message: 'is a PRIVATE key; give only the public key' })
+        return z.NEVER
+      }
+      const parsed = PublicEcJwk.safeParse(key)
+      if (!parsed.success) {
+        ctx.addIssue({ code: 'custom', path: ['keys', i], message: 'must be a public EC P-256 (ES256) key with a kid' })
+        return z.NEVER
+      }
+      keys.push({ ...parsed.data, alg: 'ES256', use: 'sig' })
+    }
+    if (new Set(keys.map((k) => k.kid)).size !== keys.length) {
+      ctx.addIssue({ code: 'custom', path: ['keys'], message: 'has duplicate kid values' })
+      return z.NEVER
+    }
+    return { keys }
+  }),
+  scopes: z.array(z.enum(SCOPES)).refine((s) => s.includes('openid'), 'must include openid')
+    .refine((s) => new Set(s).size === s.length, 'has duplicates').default(['openid', 'profile', 'email']),
+  delete_url: SafeUrl.optional(),
+  listed: z.boolean().default(true),
+  disabled: z.boolean().default(false),
+}).strict()
+
+export type AppSpec = z.output<typeof AppSpec>
+
+/** Reads and checks an app file. Throws an error that lists every problem. */
+export function parseAppSpec(text: string): AppSpec {
+  let json: unknown
+  try {
+    json = JSON.parse(text)
+  } catch {
+    throw new Error('The app file is not valid JSON')
+  }
+  const result = AppSpec.safeParse(json)
+  if (!result.success) {
+    const lines = result.error.issues.map((i) => `- ${i.path.join('.') || '(file)'}: ${i.message}`)
+    throw new Error(`The app file has problems:\n${lines.join('\n')}`)
+  }
+  return result.data
+}
+
+function row(spec: AppSpec) {
+  return {
+    name: spec.name,
+    description: spec.description ?? null,
+    url: spec.url,
+    redirect_uris: JSON.stringify(spec.redirect_uris),
+    post_logout_redirect_uris: JSON.stringify(spec.post_logout_redirect_uris),
+    jwks: JSON.stringify(spec.jwks),
+    scopes: spec.scopes.join(' '),
+    delete_url: spec.delete_url ?? null,
+    listed: spec.listed,
+  }
+}
+
+/** Adds an app, or with `update` replaces the settings of an existing one. Returns what happened. */
+export async function saveApp(db: Db, spec: AppSpec, { update = false } = {}): Promise<'added' | 'updated'> {
+  const existing = await db.selectFrom('apps').select(['id', 'disabled_at']).where('id', '=', spec.id).executeTakeFirst()
+  if (existing && !update) throw new Error(`App "${spec.id}" already exists; use --update to change it`)
+  if (!existing && update) throw new Error(`App "${spec.id}" does not exist; leave out --update to add it`)
+  const disabledAt = spec.disabled ? (existing?.disabled_at ?? new Date()) : null
+  if (existing) {
+    await db.updateTable('apps').set({ ...row(spec), disabled_at: disabledAt }).where('id', '=', spec.id).execute()
+    return 'updated'
+  }
+  await db.insertInto('apps').values({ id: spec.id, ...row(spec), disabled_at: disabledAt }).execute()
+  return 'added'
+}
+
+export type AppSummary = { id: string; name: string; url: string; users: number; keys: string[]; disabled: boolean }
+
+export async function listApps(db: Db): Promise<AppSummary[]> {
+  const apps: App[] = await db.selectFrom('apps').selectAll().orderBy('id').execute()
+  const counts = await db.selectFrom('user_apps').select(['app_id', db.fn.countAll<number | string>().as('users')]).groupBy('app_id').execute()
+  const users = new Map(counts.map((c) => [c.app_id, Number(c.users)]))
+  return apps.map((app) => ({
+    id: app.id,
+    name: app.name,
+    url: app.url,
+    users: users.get(app.id) ?? 0,
+    keys: (JSON.parse(app.jwks) as { keys: { kid: string }[] }).keys.map((k) => k.kid),
+    disabled: app.disabled_at !== null,
+  }))
+}
+
+/** A new key pair for a project: the private key goes to the project, the public one to the app file. */
+export async function generateAppKey(appId: string, now = new Date()): Promise<{ privateJwk: JWK; publicJwk: JWK }> {
+  const { publicKey, privateKey } = await generateKeyPair('ES256', { extractable: true })
+  const kid = `${appId}-${now.toISOString().slice(0, 10)}-${crypto.randomUUID().slice(0, 8)}`
+  const meta = { kid, alg: 'ES256', use: 'sig' }
+  return { privateJwk: { ...(await exportJWK(privateKey)), ...meta }, publicJwk: { ...(await exportJWK(publicKey)), ...meta } }
+}

@@ -3,7 +3,15 @@ import { cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { build } from 'esbuild'
 
 const apps = {
-  hub: { entry: 'apps/hub/src/server.ts', env: 'apps/hub/.env.example' },
+  hub: {
+    entries: {
+      server: 'apps/hub/src/server.ts',
+      migrate: 'packages/db/src/cli/migrate.ts',
+      app: 'apps/hub/src/cli/app.ts',
+      keys: 'apps/hub/src/cli/generate-keys.ts',
+    },
+    env: 'apps/hub/.env.example',
+  },
 }
 
 for (const [name, app] of Object.entries(apps)) {
@@ -11,7 +19,7 @@ for (const [name, app] of Object.entries(apps)) {
   rmSync(out, { recursive: true, force: true })
   mkdirSync(out, { recursive: true })
   await build({
-    entryPoints: { server: app.entry, migrate: 'packages/db/src/cli/migrate.ts' },
+    entryPoints: app.entries,
     outdir: out,
     bundle: true,
     platform: 'node',
