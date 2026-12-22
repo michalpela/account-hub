@@ -41,6 +41,7 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm audit --audit-level=high
+      - run: npm run build
 
   gitleaks:
     runs-on: ubuntu-latest
