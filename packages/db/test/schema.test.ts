@@ -44,8 +44,9 @@ describe('connection', () => {
 
 describe('migrations', () => {
   it('go down and up again without errors', async () => {
+    expect(await migrateDown(db)).toEqual(['- 0002_google_logins'])
     expect(await migrateDown(db)).toEqual(['- 0001_initial'])
-    expect(await migrateToLatest(db)).toEqual(['+ 0001_initial'])
+    expect(await migrateToLatest(db)).toEqual(['+ 0001_initial', '+ 0002_google_logins'])
     expect(await migrateToLatest(db)).toEqual([])
   })
 })

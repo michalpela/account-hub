@@ -4,20 +4,16 @@ import type Provider from 'oidc-provider'
 
 /**
  * Handles the "login" prompt: it must end with provider.interactionFinished(..., { login: { accountId } }).
- * Step 8 adds Google; tests pass their own function. Without one, nobody can log in.
+ * In production this is the Google login; tests of the OIDC flow pass their own function.
  */
 export type LoginHandler = (req: Request, res: Response, provider: Provider, uid: string) => Promise<void>
 
-export function interactionRoutes(provider: Provider, login: LoginHandler | undefined): Router {
+export function interactionRoutes(provider: Provider, login: LoginHandler): Router {
   const router = express.Router()
 
   router.get('/interaction/:uid', async (req, res) => {
     const details = await provider.interactionDetails(req, res)
     if (details.prompt.name === 'login') {
-      if (!login) {
-        res.status(503).type('text/plain').send('Login is not configured')
-        return
-      }
       await login(req, res, provider, details.uid)
       return
     }

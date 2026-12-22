@@ -144,7 +144,7 @@ describe('cookies and storage', () => {
   it('uses a __Host- session cookie that is Secure, HttpOnly and SameSite=Lax', async () => {
     const c = await insertClient(db)
     const { browser } = await login(c)
-    const session = browser.cookies.get('__Host-hub_session')
+    const session = browser.cookie('__Host-hub_session')
     expect(session).toBeDefined()
     expect(session?.attributes).toMatch(/(^|; )secure(;|$)/i)
     expect(session?.attributes).toMatch(/(^|; )httponly(;|$)/i)
@@ -157,7 +157,7 @@ describe('cookies and storage', () => {
     const c = await insertClient(db)
     const { browser, callback } = await login(c)
     const code = callback.searchParams.get('code') ?? ''
-    const sessionId = browser.cookies.get('__Host-hub_session')?.value ?? ''
+    const sessionId = browser.cookie('__Host-hub_session')?.value ?? ''
     expect(code).not.toBe('')
     expect(sessionId).not.toBe('')
 
@@ -179,18 +179,5 @@ describe('other endpoints', () => {
   it('reports health', async () => {
     const response = await hub.fetch(`${ISSUER}/health`)
     expect(await response.json()).toEqual({ ok: true })
-  })
-
-  it('refuses to log in when no login method is configured', async () => {
-    const plain = await startHub(db)
-    try {
-      const c = await insertClient(db)
-      const config = await rpConfig(plain, c)
-      const start = await startLogin(config, c)
-      const { response } = await new Browser(plain).follow(start.url)
-      expect(response.status).toBe(503)
-    } finally {
-      await plain.close()
-    }
   })
 })

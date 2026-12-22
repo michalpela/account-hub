@@ -7,6 +7,7 @@ export type HubConfig = {
   db: DbConfig
   signingKeys: SigningKeys
   cookieKeys: string[]
+  google: { clientId: string; clientSecret: string }
 }
 
 type Env = Record<string, string | undefined>
@@ -40,5 +41,6 @@ export function hubConfigFromEnv(env: Env = process.env): HubConfig {
     db: dbConfigFromEnv(env),
     signingKeys: parseSigningKeys(required(env, 'HUB_SIGNING_KEYS')),
     cookieKeys: parseCookieKeys(required(env, 'COOKIE_KEYS')),
+    google: { clientId: required(env, 'GOOGLE_CLIENT_ID'), clientSecret: required(env, 'GOOGLE_CLIENT_SECRET') },
   }
 }

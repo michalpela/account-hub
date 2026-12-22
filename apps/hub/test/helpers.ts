@@ -8,6 +8,8 @@ import * as client from 'openid-client'
 import { createHubApp } from '../src/app.ts'
 import type { HubConfig } from '../src/config.ts'
 import type { LoginHandler } from '../src/interactions.ts'
+import { createGoogleLogin } from '../src/google.ts'
+import { FakeGoogle, GOOGLE, GOOGLE_CLIENT, proxyFetch } from './fake-google.ts'
 import { generateCookieKey, generateSigningKey, parseSigningKeys } from '../src/keys.ts'
 import { testDbConfig } from '@account-hub/db/testing'
 
@@ -28,6 +30,7 @@ export async function testConfig(): Promise<HubConfig> {
     db: testDbConfig(),
     signingKeys: parseSigningKeys(JSON.stringify({ keys: [await generateSigningKey()] })),
     cookieKeys: [generateCookieKey()],
+    google: GOOGLE_CLIENT,
   }
 }
 
@@ -35,35 +38,39 @@ export type TestHub = {
   config: HubConfig
   /** fetch that sends https://konto.test requests to the local server, as the LiteSpeed proxy would */
   fetch: typeof fetch
+  /** origins a test browser can open, with the fetch to use for each */
+  routes: Record<string, typeof fetch>
+  google: FakeGoogle | undefined
   close: () => Promise<void>
 }
 
+/**
+ * Starts the hub on a random port. With `login` the Google step is replaced by that function;
+ * without it the hub logs in through a fake Google.
+ */
 export async function startHub(db: Db, login?: LoginHandler): Promise<TestHub> {
   const config = await testConfig()
-  const app = createHubApp({ config, db, ...(login ? { login } : {}), log: () => undefined })
+  const google = login ? undefined : new FakeGoogle()
+  await google?.start()
+  const app = createHubApp({
+    config, db, log: process.env['HUB_TEST_LOG'] ? console.error : () => undefined,
+    ...(login ? { login } : {}),
+    ...(google ? { google: createGoogleLogin({ ...GOOGLE_CLIENT, issuer: GOOGLE, fetch: google.fetch }) } : {}),
+  })
   const server: Server = await new Promise((resolve) => {
     const s = app.listen(0, '127.0.0.1', () => { resolve(s) })
   })
   const { port } = server.address() as AddressInfo
-  const hubFetch: typeof fetch = (input, init) => {
-    const url = new URL(input instanceof Request ? input.url : input.toString())
-    if (url.origin !== ISSUER) throw new Error(`Unexpected request to ${url.origin}`)
-    const local = new URL(url.pathname + url.search, `http://127.0.0.1:${port}`)
-    const headers = new Headers(input instanceof Request ? input.headers : init?.headers)
-    headers.set('x-forwarded-proto', 'https')
-    headers.set('x-forwarded-host', 'konto.test')
-    headers.set('x-forwarded-for', CLIENT_IP)
-    return fetch(local, {
-      method: init?.method ?? (input instanceof Request ? input.method : 'GET'),
-      headers,
-      body: init?.body ?? null,
-      redirect: 'manual',
-    })
-  }
+  const hubFetch = proxyFetch(ISSUER, port)
   return {
     config,
     fetch: hubFetch,
-    close: () => new Promise((resolve, reject) => { server.close((e) => { if (e) reject(e); else resolve() }) }),
+    routes: { [ISSUER]: hubFetch, ...(google ? { [GOOGLE]: google.fetch } : {}) },
+    google,
+    close: async () => {
+      await google?.close()
+      await new Promise<void>((resolve, reject) => { server.close((e) => { if (e) reject(e); else resolve() }) })
+    },
   }
 }
 
@@ -107,23 +114,32 @@ export async function rpConfig(hub: TestHub, c: TestClient): Promise<client.Conf
 
 export type Cookie = { name: string; value: string; attributes: string }
 
-/** A tiny browser: keeps cookies for konto.test and follows redirects until it leaves the hub. */
+/** A tiny browser: keeps cookies per host and follows redirects while they stay on known origins. */
 export class Browser {
-  readonly cookies = new Map<string, Cookie & { path: string }>()
-  private readonly hubFetch: typeof fetch
+  readonly cookies = new Map<string, Cookie & { path: string; origin: string }>()
+  private readonly routes: Record<string, typeof fetch>
+  private readonly headers: Record<string, string>
 
-  constructor(hub: TestHub) {
-    this.hubFetch = hub.fetch
+  constructor(hub: TestHub, headers: Record<string, string> = {}) {
+    this.routes = hub.routes
+    this.headers = headers
+  }
+
+  cookie(name: string): (Cookie & { path: string }) | undefined {
+    return [...this.cookies.values()].find((c) => c.name === name)
   }
 
   async request(url: string, init: RequestInit = {}): Promise<Response> {
     const target = new URL(url)
+    const route = this.routes[target.origin]
+    if (!route) throw new Error(`Browser cannot open ${target.origin}`)
     const cookie = [...this.cookies.values()]
-      .filter((c) => target.pathname.startsWith(c.path))
+      .filter((c) => c.origin === target.origin && target.pathname.startsWith(c.path))
       .map((c) => `${c.name}=${c.value}`).join('; ')
     const headers = new Headers(init.headers)
+    for (const [k, v] of Object.entries(this.headers)) headers.set(k, v)
     if (cookie) headers.set('cookie', cookie)
-    const response = await this.hubFetch(url, { ...init, headers })
+    const response = await route(url, { ...init, headers })
     for (const line of response.headers.getSetCookie()) {
       const [pair = '', ...attrs] = line.split(';')
       const eq = pair.indexOf('=')
@@ -131,23 +147,34 @@ export class Browser {
       const value = pair.slice(eq + 1).trim()
       const attributes = attrs.map((a) => a.trim()).join('; ')
       const path = /(?:^|; )path=([^;]*)/i.exec(attributes)?.[1] ?? '/'
-      if (!value || /expires=Thu, 01 Jan 1970/i.test(attributes)) this.cookies.delete(name)
-      else this.cookies.set(name, { name, value, attributes, path })
+      const key = `${target.origin} ${name}`
+      if (!value || /expires=Thu, 01 Jan 1970/i.test(attributes)) this.cookies.delete(key)
+      else this.cookies.set(key, { name, value, attributes, path, origin: target.origin })
     }
     return response
   }
 
-  /** Follows redirects inside the hub. Returns the first URL outside of it (for example the project callback). */
-  async follow(url: string): Promise<{ url: string; response: Response }> {
+  /** Follows redirects. Returns the first URL on an origin the browser does not know (for example the project). */
+  async follow(url: string, init: RequestInit = {}): Promise<{ url: string; response: Response }> {
     let next = url
+    let options = init
     for (let i = 0; i < 20; i++) {
-      const response = await this.request(next)
+      const response = await this.request(next, options)
+      options = {}
       const location = response.headers.get('location')
       if (response.status < 300 || response.status >= 400 || !location) return { url: next, response }
       next = new URL(location, next).href
-      if (!next.startsWith(ISSUER)) return { url: next, response }
+      if (!this.routes[new URL(next).origin]) return { url: next, response }
     }
     throw new Error('Too many redirects')
+  }
+
+  /** Sends a form like a browser does and follows the redirects. */
+  submit(url: string, fields: Record<string, string> = {}): Promise<{ url: string; response: Response }> {
+    return this.follow(url, {
+      method: 'POST', body: new URLSearchParams(fields).toString(),
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    })
   }
 }
 
@@ -156,13 +183,13 @@ export const loginAs = (accountId: () => string): LoginHandler => async (req, re
   await provider.interactionFinished(req, res, { login: { accountId: accountId() } }, { mergeWithLastSubmission: false })
 }
 
-export async function startLogin(config: client.Configuration, c: TestClient, scope = 'openid profile email') {
+export async function startLogin(config: client.Configuration, c: TestClient, scope = 'openid profile email', extra: Record<string, string> = {}) {
   const verifier = client.randomPKCECodeVerifier()
   const state = client.randomState()
   const nonce = client.randomNonce()
   const url = client.buildAuthorizationUrl(config, {
     redirect_uri: c.redirectUri, scope, state, nonce,
-    code_challenge: await client.calculatePKCECodeChallenge(verifier), code_challenge_method: 'S256',
+    code_challenge: await client.calculatePKCECodeChallenge(verifier), code_challenge_method: 'S256', ...extra,
   })
   return { url: url.href, verifier, state, nonce }
 }

@@ -1,0 +1,11 @@
+{
+  "name": "@account-hub/web",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@account-hub/i18n": "*"
+  }
+}

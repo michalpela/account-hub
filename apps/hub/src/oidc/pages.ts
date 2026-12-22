@@ -1,18 +1,49 @@
-// Minimal pages without inline scripts or styles. Step 8 replaces the text with translations.
-const escapeHtml = (text: string) =>
-  text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c)
+import { pickLocale, translator, type Locale } from '@account-hub/i18n'
+import { html, page, raw, type SafeHtml } from '@account-hub/web'
 
-const page = (title: string, body: string) =>
-  `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">` +
-  `<title>${escapeHtml(title)}</title></head><body><main>${body}</main></body></html>`
+export type ErrorKind = 'sessionExpired' | 'generic'
+
+const render = (locale: Locale, title: (t: ReturnType<typeof translator>) => string, body: (t: ReturnType<typeof translator>) => SafeHtml) => {
+  const t = translator(locale)
+  return page({ locale, t, title: title(t), body: body(t) })
+}
+
+/** Language for pages shown before we know the user: ui_locales from the project, then the browser. */
+export const pageLocale = (uiLocales: unknown, acceptLanguage: string | undefined): Locale =>
+  pickLocale(typeof uiLocales === 'string' ? uiLocales : undefined, acceptLanguage)
 
 /** `form` comes from oidc-provider and holds only its own hidden fields (with the CSRF token). */
-export const renderLogoutPage = (form: string) =>
-  page('Log out', `<h1>Log out</h1>${form}` +
-    '<button type="submit" form="op.logoutForm" name="logout" value="yes">Log out</button>' +
-    '<button type="submit" form="op.logoutForm">Stay logged in</button>')
+export const renderLogoutPage = (locale: Locale, form: string) => render(locale, (t) => t('logout.title'), (t) => html`
+<h1>${t('logout.question')}</h1>
+${raw(form)}
+<div class="actions">
+<button type="submit" form="op.logoutForm" name="logout" value="yes">${t('logout.confirm')}</button>
+<button type="submit" form="op.logoutForm" class="secondary">${t('logout.stay')}</button>
+</div>`)
 
-export const renderLogoutDonePage = () => page('Logged out', '<h1>You are logged out</h1>')
+export const renderLogoutDonePage = (locale: Locale) => render(locale, (t) => t('logout.doneTitle'), (t) => html`
+<h1>${t('logout.doneTitle')}</h1>
+<p>${t('logout.doneText')}</p>`)
 
-export const renderErrorPage = (error: string) =>
-  page('Error', `<h1>Something went wrong</h1><p>${escapeHtml(error)}</p>`)
+export const renderErrorPage = (locale: Locale, kind: ErrorKind, code?: string) =>
+  render(locale, (t) => t('error.title'), (t) => html`
+<h1>${t('error.title')}</h1>
+<p>${t(kind === 'sessionExpired' ? 'error.sessionExpired' : 'error.generic')}</p>
+${code ? html`<p class="muted">${t('error.code', { code })}</p>` : null}`)
+
+export type LoginProblem = 'cancelled' | 'failed' | 'emailNotVerified' | 'accountDisabled'
+
+/** Shown when a Google login did not work; the user can try again or go back to the project. */
+export function renderLoginProblemPage(locale: Locale, problem: LoginProblem, uid: string): string {
+  const retry = problem === 'cancelled' || problem === 'failed'
+  return render(locale, (t) => t(problem === 'cancelled' ? 'login.cancelledTitle' : 'login.failedTitle'), (t) => html`
+<h1>${t(problem === 'cancelled' ? 'login.cancelledTitle' : 'login.failedTitle')}</h1>
+<p>${t(({
+    cancelled: 'login.cancelledText', failed: 'login.failedText',
+    emailNotVerified: 'login.emailNotVerifiedText', accountDisabled: 'login.accountDisabledText',
+  } as const)[problem])}</p>
+<div class="actions">
+${retry ? html`<a class="button" href="/interaction/${uid}">${t('login.retry')}</a>` : null}
+<form method="post" action="/interaction/${uid}/abort"><button type="submit" class="secondary">${t('login.backToApp')}</button></form>
+</div>`)
+}

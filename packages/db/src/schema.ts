@@ -79,6 +79,14 @@ export interface AuditLogTable {
   details: Json | null
 }
 
+export interface GoogleLoginsTable {
+  state_hash: Buffer
+  interaction_uid: string
+  code_verifier: string
+  nonce: string
+  expires_at: Date
+}
+
 export interface Database {
   users: UsersTable
   apps: AppsTable
@@ -87,6 +95,7 @@ export interface Database {
   rate_limits: RateLimitsTable
   deletion_jobs: DeletionJobsTable
   audit_log: AuditLogTable
+  google_logins: GoogleLoginsTable
 }
 
 export type User = Selectable<UsersTable>

@@ -3,12 +3,18 @@ import Provider, { type Configuration, type KoaContextWithOIDC } from 'oidc-prov
 import type { HubConfig } from '../config.ts'
 import { createFindAccount } from './account.ts'
 import { createAdapterFactory } from './adapter.ts'
-import { renderLogoutPage, renderErrorPage, renderLogoutDonePage } from './pages.ts'
+import { pageLocale, renderErrorPage, renderLogoutDonePage, renderLogoutPage } from './pages.ts'
 
 const MINUTE = 60
 const DAY = 24 * 60 * MINUTE
 
 export const SCOPES = ['openid', 'profile', 'email'] as const
+
+// ctx.oidc is missing when an error happens before the provider has read the request
+const localeOf = (ctx: KoaContextWithOIDC) => {
+  const oidc = ctx.oidc as KoaContextWithOIDC['oidc'] | undefined
+  return pageLocale(oidc?.params?.['ui_locales'], ctx.get('accept-language') || undefined)
+}
 
 export function createProvider(config: HubConfig, db: Db): Provider {
   const secure = config.issuer.startsWith('https://')
@@ -65,14 +71,14 @@ export function createProvider(config: HubConfig, db: Db): Provider {
       clientCredentials: { enabled: false },
       rpInitiatedLogout: {
         enabled: true,
-        logoutSource: (ctx, form) => { ctx.body = renderLogoutPage(form) },
-        postLogoutSuccessSource: (ctx) => { ctx.body = renderLogoutDonePage() },
+        logoutSource: (ctx, form) => { ctx.body = renderLogoutPage(localeOf(ctx), form) },
+        postLogoutSuccessSource: (ctx) => { ctx.body = renderLogoutDonePage(localeOf(ctx)) },
       },
     },
     interactions: { url: (_ctx, interaction) => `/interaction/${interaction.uid}` },
     renderError: (ctx: KoaContextWithOIDC, out) => {
       ctx.type = 'html'
-      ctx.body = renderErrorPage(out.error)
+      ctx.body = renderErrorPage(localeOf(ctx), 'generic', out.error)
     },
   }
 

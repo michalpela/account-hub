@@ -17,6 +17,7 @@ npm install
 npm run db:up      # MariaDB 10.11 on 127.0.0.1:3307 (development database and account_hub_test)
 cp .env.example .env
 npm run keys:generate >> .env   # hub signing and cookie keys (local only)
+# add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET of the local Google client to .env
 npm run db:migrate
 npm run check      # lint, types, tests
 npm run dev:hub    # hub on http://localhost:3000

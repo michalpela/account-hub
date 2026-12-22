@@ -1,0 +1,11 @@
+{
+  "name": "@account-hub/i18n",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "i18next": "27.2.16"
+  }
+}
