@@ -21,6 +21,7 @@
     "check": "npm run lint && npm run typecheck && npm run test",
     "build": "node scripts/build.ts",
     "dev:hub": "node --watch apps/hub/src/server.ts",
+    "dev:home": "node --watch apps/home/src/server.ts",
     "keys:generate": "node apps/hub/src/cli/generate-keys.ts",
     "app": "node apps/hub/src/cli/app.ts"
   },

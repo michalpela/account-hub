@@ -1,5 +1,5 @@
 import type { Db } from '@account-hub/db'
-import { createLogger, css, cssPath, type Logger } from '@account-hub/web'
+import { createLogger, css, cssPath, sameOriginPost, securityHeaders, type Logger } from '@account-hub/web'
 import { sql } from 'kysely'
 import express, { type Express, type NextFunction, type Request, type Response } from 'express'
 import { createAudit } from './audit.ts'
@@ -11,7 +11,6 @@ import { membersApi } from './members.ts'
 import { pageLocale, renderErrorPage } from './oidc/pages.ts'
 import { createProvider } from './oidc/provider.ts'
 import { DEFAULT_LIMITS, rateLimit, type Limits } from './rate-limit.ts'
-import { sameOriginPost, securityHeaders } from './security.ts'
 
 export type HubDeps = {
   config: HubConfig

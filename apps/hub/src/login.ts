@@ -4,12 +4,11 @@ import { pickLocale } from '@account-hub/i18n'
 import express, { type Request, type Response, type Router } from 'express'
 import type Provider from 'oidc-provider'
 import * as client from 'openid-client'
-import type { Logger } from '@account-hub/web'
+import { checkCsrfToken, csrfToken, type Logger } from '@account-hub/web'
 import type { Audit } from './audit.ts'
 import type { GoogleLogin, GoogleProfile } from './google.ts'
 import type { LoginHandler } from './interactions.ts'
 import { pageLocale, renderErrorPage, renderLoginProblemPage, type LoginProblem } from './oidc/pages.ts'
-import { checkCsrfToken, csrfToken } from './security.ts'
 
 const LOGIN_TTL_MS = 10 * 60 * 1000
 const sha256 = (text: string) => createHash('sha256').update(text).digest()

@@ -45,7 +45,10 @@ export type AuthClientOptions = {
   cookieName?: string
   idleSeconds?: number
   absoluteSeconds?: number
-  /** After the local logout also show the hub logout page. */
+  /**
+   * After the local logout also show the hub logout page, and come back to <baseUrl>/ afterwards.
+   * The hub must have <baseUrl>/ in the project's post_logout_redirect_uris.
+   */
   hubLogout?: boolean
   /** For tests. */
   fetch?: typeof fetch
@@ -201,6 +204,7 @@ export function createAuthClient(options: AuthClientOptions) {
     if (options.hubLogout) {
       const url = new URL(`${options.issuer}/session/end`)
       url.searchParams.set('client_id', options.clientId)
+      url.searchParams.set('post_logout_redirect_uri', `${baseUrl}/`)
       res.redirect(303, url.href)
       return
     }

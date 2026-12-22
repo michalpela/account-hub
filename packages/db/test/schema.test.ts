@@ -44,10 +44,11 @@ describe('connection', () => {
 
 describe('migrations', () => {
   it('go down and up again without errors', async () => {
+    expect(await migrateDown(db)).toEqual(['- 0004_home_sessions'])
     expect(await migrateDown(db)).toEqual(['- 0003_members_api'])
     expect(await migrateDown(db)).toEqual(['- 0002_google_logins'])
     expect(await migrateDown(db)).toEqual(['- 0001_initial'])
-    expect(await migrateToLatest(db)).toEqual(['+ 0001_initial', '+ 0002_google_logins', '+ 0003_members_api'])
+    expect(await migrateToLatest(db)).toEqual(['+ 0001_initial', '+ 0002_google_logins', '+ 0003_members_api', '+ 0004_home_sessions'])
     expect(await migrateToLatest(db)).toEqual([])
   })
 })

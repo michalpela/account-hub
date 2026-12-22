@@ -234,10 +234,21 @@ describe('account deletion from the hub', () => {
 })
 
 describe('sql store', () => {
-  it('works with MariaDB', async () => {
+  it('uses the same tables as the home page migration', async () => {
+    const columns = async () => (await db.executeQuery<{ t: string; c: string; ty: string }>(CompiledQuery.raw(
+      `SELECT TABLE_NAME AS t, COLUMN_NAME AS c, COLUMN_TYPE AS ty FROM information_schema.COLUMNS
+       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ('hub_sessions', 'hub_once') ORDER BY t, ORDINAL_POSITION`,
+    ))).rows
+    const fromMigration = await columns()
+    await db.executeQuery(CompiledQuery.raw('DROP TABLE hub_sessions, hub_once'))
     for (const statement of SQL_SCHEMA.split(';').map((s) => s.trim()).filter(Boolean)) {
       await db.executeQuery(CompiledQuery.raw(statement))
     }
+    expect(await columns()).toEqual(fromMigration)
+    expect(fromMigration.length).toBe(9)
+  })
+
+  it('works with MariaDB', async () => {
     const s = sqlStore(async (text, params) => (await db.executeQuery(CompiledQuery.raw(text, params))).rows)
     const now = new Date()
     const later = new Date(now.getTime() + 60_000)
@@ -253,6 +264,5 @@ describe('sql store', () => {
     await s.create(id, { userId: 'u1', sub: '0190f0a0-0000-7000-8000-000000000002', authTime: now, createdAt: now, expiresAt: later, idleExpiresAt: later })
     await s.deleteBySub('0190f0a0-0000-7000-8000-000000000002')
     expect(await s.get(id)).toBeUndefined()
-    await db.executeQuery(CompiledQuery.raw('DROP TABLE hub_sessions, hub_once'))
   })
 })

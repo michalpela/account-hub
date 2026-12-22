@@ -99,6 +99,22 @@ export interface ApiReplayTable {
   expires_at: Date
 }
 
+/** Tables of @account-hub/auth-client, used by the home page. */
+export interface HubSessionsTable {
+  id_hash: string
+  user_id: string
+  sub: string
+  auth_time: Date
+  created_at: Date
+  expires_at: Date
+  idle_expires_at: Date
+}
+
+export interface HubOnceTable {
+  key_hash: string
+  expires_at: Date
+}
+
 export interface Database {
   users: UsersTable
   apps: AppsTable
@@ -110,6 +126,8 @@ export interface Database {
   google_logins: GoogleLoginsTable
   app_logins: AppLoginsTable
   api_replay: ApiReplayTable
+  hub_sessions: HubSessionsTable
+  hub_once: HubOnceTable
 }
 
 export type User = Selectable<UsersTable>

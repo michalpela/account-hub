@@ -19,6 +19,21 @@ p { margin: 0 0 1rem; }
 .button.secondary, button.secondary { background: transparent; color: var(--accent); }
 form { margin: 0; }
 footer { color: var(--muted); font-size: .85rem; }
+h2 { font-size: 1.1rem; margin: 1.75rem 0 .5rem; }
+h2:first-child { margin-top: 0; }
+nav { display: flex; gap: .75rem; align-items: center; }
+nav form { display: inline; }
+nav a, .link { color: var(--accent); background: none; border: 0; padding: 0; font: inherit; cursor: pointer; text-decoration: none; }
+.apps { list-style: none; padding: 0; margin: 0; }
+.apps li { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .75rem 0; border-top: 1px solid rgb(127 127 127 / .2); }
+.apps li:first-child { border-top: 0; }
+.apps strong { display: block; }
+label { display: block; font-weight: 600; margin-bottom: .35rem; }
+select { font: inherit; padding: .5rem; border-radius: .5rem; border: 1px solid var(--muted); background: var(--card); color: var(--text); }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1rem; margin: 0 0 1rem; }
+dt { color: var(--muted); }
+dd { margin: 0; overflow-wrap: anywhere; }
+.notice { padding: .5rem .75rem; border-radius: .5rem; background: rgb(36 87 197 / .12); }
 footer form { display: inline; }
 footer button { padding: .2rem .5rem; font-size: .85rem; }
 `

@@ -1,0 +1,129 @@
+import { createAuthClient, sqlStore, type AuthClient } from '@account-hub/auth-client'
+import { uuidFromString, type Db } from '@account-hub/db'
+import { isLocale, pickLocale, type Locale } from '@account-hub/i18n'
+import {
+  checkCsrfToken, createLogger, css, cssPath, csrfToken, sameOriginPost, securityHeaders, type Logger,
+} from '@account-hub/web'
+import express, { type Express, type NextFunction, type Request, type Response } from 'express'
+import { CompiledQuery, sql } from 'kysely'
+import type { HomeConfig } from './config.ts'
+import { renderError, renderHome, renderLoginProblem, renderNotFound, renderSettings, type AppItem, type Viewer } from './pages.ts'
+
+export type HomeDeps = { config: HomeConfig; db: Db; log?: Logger; fetch?: typeof fetch }
+
+export function createHomeApp({ config, db, log = createLogger(), fetch }: HomeDeps): { app: Express; auth: AuthClient } {
+  const browserLocale = (req: Request): Locale => pickLocale(req.get('accept-language'))
+
+  const auth = createAuthClient({
+    issuer: config.issuer,
+    clientId: config.clientId,
+    clientKey: config.clientKey,
+    baseUrl: config.homeUrl,
+    cookieSecret: config.cookieSecret,
+    sessions: sqlStore(async (text, params) => (await db.executeQuery(CompiledQuery.raw(text, params))).rows),
+    // the home page shares the hub database, so the local user id is the hub user id
+    onLogin: (user) => Promise.resolve(user.sub),
+    onLoginError: (req, res, kind) => {
+      res.status(kind === 'cancelled' ? 200 : 400).type('html').send(renderLoginProblem(browserLocale(req), kind === 'cancelled'))
+    },
+    hubLogout: true,
+    ...(fetch ? { fetch } : {}),
+  })
+
+  /** The logged in user from the database, or undefined (also when the account was blocked meanwhile). */
+  async function viewerOf(req: Request): Promise<(Viewer & { id: Buffer; sub: string }) | undefined> {
+    const current = auth.user(req)
+    if (!current) return undefined
+    const id = uuidFromString(current.sub)
+    const user = await db.selectFrom('users').select(['name', 'email', 'locale', 'disabled_at'])
+      .where('id', '=', id).executeTakeFirst()
+    if (!user || user.disabled_at) return undefined
+    return { id, sub: current.sub, name: user.name, email: user.email, locale: isLocale(user.locale) ? user.locale : pickLocale(user.locale) }
+  }
+
+  const appColumns = ['apps.id', 'apps.name', 'apps.description', 'apps.url'] as const
+
+  async function appsFor(userId: Buffer | undefined): Promise<{ mine: AppItem[]; available: AppItem[] }> {
+    const mine = userId
+      ? await db.selectFrom('user_apps').innerJoin('apps', 'apps.id', 'user_apps.app_id').select(appColumns)
+        .where('user_apps.user_id', '=', userId).where('apps.disabled_at', 'is', null).orderBy('apps.name').execute()
+      : []
+    const mineIds = mine.map((a) => a.id)
+    let query = db.selectFrom('apps').select(appColumns).where('apps.listed', '=', 1).where('apps.disabled_at', 'is', null)
+      .where('apps.id', '!=', config.clientId).orderBy('apps.name')
+    if (mineIds.length) query = query.where('apps.id', 'not in', mineIds)
+    return { mine, available: await query.execute() }
+  }
+
+  const app = express()
+  app.disable('x-powered-by')
+  app.set('trust proxy', 1) // one hop: the LiteSpeed proxy on the hosting
+  app.use(securityHeaders(config.homeUrl))
+
+  app.get('/health', async (_req, res) => {
+    try {
+      await sql`SELECT 1`.execute(db)
+      res.json({ ok: true })
+    } catch {
+      res.status(503).json({ ok: false })
+    }
+  })
+  app.get(cssPath, (_req, res) => {
+    res.type('text/css').set('cache-control', 'public, max-age=31536000, immutable').send(css)
+  })
+
+  app.use(auth.router())
+  app.use(auth.session())
+
+  app.get('/', async (req, res) => {
+    const viewer = await viewerOf(req)
+    const { mine, available } = await appsFor(viewer?.id)
+    res.type('html').send(renderHome(viewer?.locale ?? browserLocale(req), viewer, mine, available))
+  })
+
+  app.get('/settings', auth.requireLogin(), async (req, res) => {
+    const viewer = await viewerOf(req)
+    if (!viewer) {
+      res.redirect(303, '/')
+      return
+    }
+    const csrf = csrfToken([config.cookieSecret], 'settings', viewer.sub)
+    res.type('html').send(renderSettings(viewer.locale, viewer, csrf, req.query['saved'] === '1'))
+  })
+
+  app.post('/settings/language', sameOriginPost(config.homeUrl), express.urlencoded({ extended: false, limit: '2kb' }), async (req, res) => {
+    const viewer = await viewerOf(req)
+    const body = req.body as Record<string, unknown> | undefined
+    if (!viewer) {
+      res.status(401).type('text/plain').send('Log in first')
+      return
+    }
+    if (!checkCsrfToken([config.cookieSecret], 'settings', viewer.sub, body?.['csrf'])) {
+      res.status(403).type('text/plain').send('Invalid form')
+      return
+    }
+    const locale = body?.['locale']
+    if (typeof locale !== 'string' || !isLocale(locale)) {
+      res.status(400).type('text/plain').send('Unknown language')
+      return
+    }
+    await db.updateTable('users').set({ locale }).where('id', '=', viewer.id).execute()
+    res.redirect(303, '/settings?saved=1')
+  })
+
+  app.use(async (req, res) => {
+    const viewer = await viewerOf(req).catch(() => undefined)
+    res.status(404).type('html').send(renderNotFound(viewer?.locale ?? browserLocale(req), viewer))
+  })
+
+  app.use((error: unknown, req: Request, res: Response, next: NextFunction) => {
+    if (res.headersSent) {
+      next(error)
+      return
+    }
+    log.error('request failed', error, { method: req.method, path: req.path })
+    res.status(500).type('html').send(renderError(browserLocale(req)))
+  })
+
+  return { app, auth }
+}

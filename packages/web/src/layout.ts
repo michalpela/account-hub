@@ -7,9 +7,11 @@ export type PageOptions = {
   t: Translate
   title: string
   body: SafeHtml
+  /** Replaces the default header text, e.g. with a link home and a menu. */
+  header?: SafeHtml
 }
 
-export function page({ locale, t, title, body }: PageOptions): string {
+export function page({ locale, t, title, body, header }: PageOptions): string {
   return '<!DOCTYPE html>' + html`<html lang="${locale}">
 <head>
 <meta charset="utf-8">
@@ -19,7 +21,7 @@ export function page({ locale, t, title, body }: PageOptions): string {
 <link rel="stylesheet" href="${cssPath}">
 </head>
 <body>
-<header><span>${t('common.accountName')}</span></header>
+<header>${header ?? html`<span>${t('common.accountName')}</span>`}</header>
 <main><div class="card">${body}</div></main>
 </body>
 </html>`.value

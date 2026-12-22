@@ -12,6 +12,10 @@ const apps = {
     },
     env: 'apps/hub/.env.example',
   },
+  home: {
+    entries: { server: 'apps/home/src/server.ts' },
+    env: 'apps/home/.env.example',
+  },
 }
 
 for (const [name, app] of Object.entries(apps)) {

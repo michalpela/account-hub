@@ -2,8 +2,8 @@ import { createHmac, timingSafeEqual } from 'node:crypto'
 import type { NextFunction, Request, RequestHandler, Response } from 'express'
 
 /** Security headers for every response. HTML pages have no inline scripts or styles, so the CSP is strict. */
-export function securityHeaders(issuer: string): RequestHandler {
-  const secure = issuer.startsWith('https://')
+export function securityHeaders(origin: string): RequestHandler {
+  const secure = origin.startsWith('https://')
   const csp = [
     "default-src 'none'",
     "style-src 'self'",
@@ -30,11 +30,11 @@ export function securityHeaders(issuer: string): RequestHandler {
  * Blocks form posts from other sites. Browsers send Origin (or at least Sec-Fetch-Site) with every POST;
  * a request with neither does not come from a browser page, so it cannot carry a CSRF attack.
  */
-export function sameOriginPost(issuer: string): RequestHandler {
+export function sameOriginPost(origin: string): RequestHandler {
   return (req: Request, res: Response, next: NextFunction) => {
-    const origin = req.get('origin')
+    const sent = req.get('origin')
     const site = req.get('sec-fetch-site')
-    const ok = origin ? origin === issuer : site === undefined || site === 'same-origin' || site === 'none'
+    const ok = sent ? sent === origin : site === undefined || site === 'same-origin' || site === 'none'
     if (ok) {
       next()
       return
