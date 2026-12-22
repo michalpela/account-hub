@@ -1,20 +1,20 @@
-# Bezpieczeństwo
+# Security
 
-## Zgłaszanie podatności
+## Reporting a vulnerability
 
-Nie zgłaszaj podatności w publicznych zgłoszeniach (Issues).
-Użyj prywatnego zgłoszenia: zakładka **Security → Report a vulnerability** w tym repozytorium.
+Please do not report vulnerabilities in public issues.
+Use a private report instead: **Security → Report a vulnerability** in this repository.
 
-Opisz, czego dotyczy problem, jak go odtworzyć i jakie może mieć skutki.
-Odpowiedź w ciągu 7 dni. Po naprawie opiszemy problem publicznie, z podziękowaniem, jeśli sobie tego życzysz.
+Describe what the problem affects, how to reproduce it and what the impact could be.
+You will get an answer within 7 days. After the fix we describe the problem publicly and thank you, if you wish.
 
-## Zakres
+## Scope
 
-- dostawca OpenID Connect (`konto.pepelke.com`),
-- strona główna i ustawienia konta (`pepelke.com`),
-- biblioteka `auth-client` używana przez projekty.
+- the OpenID Connect provider (`konto.pepelke.com`),
+- the home page and account settings (`pepelke.com`),
+- the `auth-client` library used by the projects.
 
-## Zasady w kodzie
+## Rules in the code
 
-- W repozytorium nie ma żadnych sekretów: klucze i hasła są tylko w plikach `.env` na serwerach.
-- Bezpieczeństwo nie zależy od ukrycia kodu.
+- The repository holds no secrets: keys and passwords live only in `.env` files on the servers.
+- Security does not depend on the code being hidden.

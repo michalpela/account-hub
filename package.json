@@ -2,7 +2,7 @@
   "name": "account-hub",
   "private": true,
   "type": "module",
-  "description": "Wspólne konto: jedno logowanie Google (OpenID Connect) dla projektów pepelke.com",
+  "description": "Shared account: one Google login (OpenID Connect) for the pepelke.com projects",
   "license": "MIT",
   "engines": {
     "node": ">=26 <27"

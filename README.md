@@ -1,31 +1,31 @@
 # account-hub
 
-Wspólne konto dla projektów `pepelke.com`: jedno logowanie przez Google, a projekty dostają potwierdzoną
-tożsamość przez OpenID Connect. Każdy projekt trzyma własne dane i własną sesję.
+A shared account for the `pepelke.com` projects: one Google login, and the projects get a verified
+identity through OpenID Connect. Each project keeps its own data and its own session.
 
-- `konto.pepelke.com` – dostawca OpenID Connect (logowanie Google, tokeny, klucze publiczne),
-- `pepelke.com` – strona główna: Twoje aplikacje, dostępne aplikacje, ustawienia i usunięcie konta.
+- `konto.pepelke.com` – the OpenID Connect provider (Google login, tokens, public keys),
+- `pepelke.com` – the home page: your apps, available apps, settings and account deletion.
 
-Stan: w budowie.
+Status: work in progress.
 
-## Praca lokalna
+## Local development
 
-Wymagane: Node 26 (`.node-version`, np. przez fnm) i Docker.
+Requirements: Node 26 (`.node-version`, for example with fnm) and Docker.
 
 ```sh
 npm install
-npm run db:up      # MariaDB 10.11 na 127.0.0.1:3307 (baza deweloperska i account_hub_test)
+npm run db:up      # MariaDB 10.11 on 127.0.0.1:3307 (development database and account_hub_test)
 cp .env.example .env
-npm run keys:generate >> .env   # klucze podpisu i ciasteczek huba (tylko lokalnie)
+npm run keys:generate >> .env   # hub signing and cookie keys (local only)
 npm run db:migrate
-npm run check      # lint, typy, testy
-npm run dev:hub    # hub na http://localhost:3000
+npm run check      # lint, types, tests
+npm run dev:hub    # hub on http://localhost:3000
 ```
 
-`npm run build` składa w `dist/hub` pliki do wgrania na hosting (`server.js`, `migrate.js`, `.env.example`).
+`npm run build` puts the files for the hosting into `dist/hub` (`server.js`, `migrate.js`, `.env.example`).
 
-Testy czyszczą bazę `account_hub_test`. Nazwa bazy testowej musi kończyć się na `_test`.
+The tests wipe the `account_hub_test` database. The test database name must end with `_test`.
 
-## Bezpieczeństwo
+## Security
 
-Zobacz [SECURITY.md](SECURITY.md).
+See [SECURITY.md](SECURITY.md).
