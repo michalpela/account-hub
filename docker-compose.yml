@@ -1,0 +1,23 @@
+# Tylko lokalnie: port na 127.0.0.1, hasła są lokalne i nie chronią niczego prawdziwego.
+services:
+  mariadb:
+    image: mariadb:10.11
+    environment:
+      MARIADB_ROOT_PASSWORD: root-local-only
+      MARIADB_DATABASE: account_hub
+      MARIADB_USER: hub
+      MARIADB_PASSWORD: hub-local-only
+    ports:
+      - "127.0.0.1:3307:3306"
+    volumes:
+      - mariadb-data:/var/lib/mysql
+      - ./docker/mariadb/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  mariadb-data:

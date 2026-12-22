@@ -1,0 +1,11 @@
+{
+  "name": "@account-hub/db",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "mysql2": "3.27.0"
+  }
+}
