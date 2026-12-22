@@ -10,7 +10,7 @@ Stan: w budowie.
 
 ## Praca lokalna
 
-Wymagane: Node 24 (`.node-version`, np. przez fnm) i Docker.
+Wymagane: Node 26 (`.node-version`, np. przez fnm) i Docker.
 
 ```sh
 npm install

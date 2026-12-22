@@ -5,7 +5,7 @@
   "description": "Wspólne konto: jedno logowanie Google (OpenID Connect) dla projektów pepelke.com",
   "license": "MIT",
   "engines": {
-    "node": ">=24 <25"
+    "node": ">=26 <27"
   },
   "workspaces": [
     "apps/*",
@@ -21,7 +21,7 @@
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
-    "@types/node": "24.19.5",
+    "@types/node": "26.6.12",
     "eslint": "10.17.0",
     "globals": "17.15.1",
     "typescript": "6.0.3",

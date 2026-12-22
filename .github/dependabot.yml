@@ -7,6 +7,13 @@ updates:
     groups:
       dev-tools:
         dependency-type: development
+    ignore:
+      # typy muszą pasować do wersji Node na Hostline (.node-version)
+      - dependency-name: "@types/node"
+        update-types: [version-update:semver-major]
+      # typescript-eslint obsługuje TypeScript < 6.1
+      - dependency-name: typescript
+        update-types: [version-update:semver-major, version-update:semver-minor]
   - package-ecosystem: github-actions
     directory: /
     schedule:
