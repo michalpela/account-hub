@@ -29,6 +29,7 @@ nav a, .link { color: var(--accent); background: none; border: 0; padding: 0; fo
 .apps li:first-child { border-top: 0; }
 .apps strong { display: block; }
 label { display: block; font-weight: 600; margin-bottom: .35rem; }
+label.inline { display: inline; font-weight: 400; }
 select { font: inherit; padding: .5rem; border-radius: .5rem; border: 1px solid var(--muted); background: var(--card); color: var(--text); }
 dl { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1rem; margin: 0 0 1rem; }
 dt { color: var(--muted); }

@@ -23,7 +23,8 @@
     "dev:hub": "node --watch apps/hub/src/server.ts",
     "dev:home": "node --watch apps/home/src/server.ts",
     "keys:generate": "node apps/hub/src/cli/generate-keys.ts",
-    "app": "node apps/hub/src/cli/app.ts"
+    "app": "node apps/hub/src/cli/app.ts",
+    "cron": "node apps/hub/src/cli/cron.ts"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

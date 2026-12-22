@@ -48,8 +48,35 @@ ${saved ? html`<p class="notice" role="status">${t('settings.saved')}</p>` : htm
 <select id="locale" name="locale">${LOCALES.map((l) => html`<option value="${l}"${l === viewer.locale ? html` selected` : html``}>${t(`language.${l}`)}</option>`)}</select>
 <p class="muted">${t('settings.languageHelp')}</p>
 <div class="actions"><button type="submit">${t('settings.save')}</button></div>
-</form>`
+</form>
+<h2>${t('settings.deleteTitle')}</h2>
+<p>${t('settings.deleteIntro')}</p>
+<div class="actions"><a class="button secondary" href="/settings/delete">${t('settings.deleteStart')}</a></div>`
   return page({ locale, t, title: t('settings.title'), header: header(t, viewer), body })
+}
+
+export function renderDeleteConfirm(locale: Locale, viewer: Viewer, apps: string[], csrf: string, mustConfirm: boolean): string {
+  const t = translator(locale)
+  const body = html`
+<h1>${t('deletion.title')}</h1>
+<p>${t('deletion.explain')}</p>
+${apps.length ? html`<ul>${apps.map((name) => html`<li>${name}</li>`)}</ul>` : html`<p class="muted">${t('deletion.noApps')}</p>`}
+<p><strong>${t('deletion.final')}</strong></p>
+${mustConfirm ? html`<p class="notice" role="alert">${t('deletion.mustConfirm')}</p>` : html``}
+<form method="post" action="/settings/delete">
+<input type="hidden" name="csrf" value="${csrf}">
+<p><input type="checkbox" id="confirm" name="confirm" value="yes"> <label for="confirm" class="inline">${t('deletion.confirmLabel')}</label></p>
+<div class="actions"><button type="submit">${t('deletion.confirm')}</button><a class="button secondary" href="/settings">${t('deletion.cancel')}</a></div>
+</form>`
+  return page({ locale, t, title: t('deletion.title'), header: header(t, viewer), body })
+}
+
+export function renderDeleted(locale: Locale): string {
+  const t = translator(locale)
+  return page({
+    locale, t, title: t('deletion.doneTitle'), header: header(t, undefined),
+    body: html`<h1>${t('deletion.doneTitle')}</h1><p>${t('deletion.doneText')}</p><div class="actions"><a class="button secondary" href="/">${t('home.backHome')}</a></div>`,
+  })
 }
 
 export function renderNotFound(locale: Locale, viewer: Viewer | undefined): string {

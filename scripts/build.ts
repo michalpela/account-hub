@@ -9,6 +9,7 @@ const apps = {
       migrate: 'packages/db/src/cli/migrate.ts',
       app: 'apps/hub/src/cli/app.ts',
       keys: 'apps/hub/src/cli/generate-keys.ts',
+      cron: 'apps/hub/src/cli/cron.ts',
     },
     env: 'apps/hub/.env.example',
   },

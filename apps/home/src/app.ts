@@ -1,5 +1,5 @@
 import { createAuthClient, sqlStore, type AuthClient } from '@account-hub/auth-client'
-import { uuidFromString, type Db } from '@account-hub/db'
+import { appsOfUser, requestAccountDeletion, uuidFromString, type Db } from '@account-hub/db'
 import { isLocale, pickLocale, type Locale } from '@account-hub/i18n'
 import {
   checkCsrfToken, createLogger, css, cssPath, csrfToken, sameOriginPost, securityHeaders, type Logger,
@@ -7,7 +7,13 @@ import {
 import express, { type Express, type NextFunction, type Request, type Response } from 'express'
 import { CompiledQuery, sql } from 'kysely'
 import type { HomeConfig } from './config.ts'
-import { renderError, renderHome, renderLoginProblem, renderNotFound, renderSettings, type AppItem, type Viewer } from './pages.ts'
+import {
+  renderDeleteConfirm, renderDeleted, renderError, renderHome, renderLoginProblem, renderNotFound, renderSettings,
+  type AppItem, type Viewer,
+} from './pages.ts'
+
+/** Deleting the account needs a login at most this many seconds old. */
+export const FRESH_LOGIN_SECONDS = 10 * 60
 
 export type HomeDeps = { config: HomeConfig; db: Db; log?: Logger; fetch?: typeof fetch }
 
@@ -109,6 +115,57 @@ export function createHomeApp({ config, db, log = createLogger(), fetch }: HomeD
     }
     await db.updateTable('users').set({ locale }).where('id', '=', viewer.id).execute()
     res.redirect(303, '/settings?saved=1')
+  })
+
+  const isFresh = (req: Request) => {
+    const current = auth.user(req)
+    return current !== undefined && Date.now() - current.authTime.getTime() <= FRESH_LOGIN_SECONDS * 1000
+  }
+
+  app.get('/settings/delete', auth.requireLogin(), async (req, res) => {
+    const viewer = await viewerOf(req)
+    if (!viewer) {
+      res.redirect(303, '/')
+      return
+    }
+    // ask the hub to log in again (Google) if the last login is too old
+    if (!isFresh(req)) {
+      await auth.startLogin(res, { returnTo: '/settings/delete', maxAge: FRESH_LOGIN_SECONDS, locale: viewer.locale })
+      return
+    }
+    const apps = (await appsOfUser(db, viewer.id)).map((a) => a.name)
+    const csrf = csrfToken([config.cookieSecret], 'delete', viewer.sub)
+    res.type('html').send(renderDeleteConfirm(viewer.locale, viewer, apps, csrf, req.query['confirm'] === 'missing'))
+  })
+
+  app.post('/settings/delete', sameOriginPost(config.homeUrl), express.urlencoded({ extended: false, limit: '2kb' }), async (req, res) => {
+    const viewer = await viewerOf(req)
+    const body = req.body as Record<string, unknown> | undefined
+    if (!viewer) {
+      res.status(401).type('text/plain').send('Log in first')
+      return
+    }
+    if (!checkCsrfToken([config.cookieSecret], 'delete', viewer.sub, body?.['csrf'])) {
+      res.status(403).type('text/plain').send('Invalid form')
+      return
+    }
+    if (!isFresh(req)) {
+      res.redirect(303, '/settings/delete')
+      return
+    }
+    if (body?.['confirm'] !== 'yes') {
+      res.redirect(303, '/settings/delete?confirm=missing')
+      return
+    }
+    await requestAccountDeletion(db, viewer.id, req.ip)
+    log.info('account deletion requested', { ip: req.ip })
+    // the session row is already gone; drop the cookie too
+    res.clearCookie('__Host-session', { httpOnly: true, secure: true, sameSite: 'lax', path: '/' })
+    res.redirect(303, '/deleted')
+  })
+
+  app.get('/deleted', (req, res) => {
+    res.type('html').send(renderDeleted(browserLocale(req)))
   })
 
   app.use(async (req, res) => {

@@ -127,8 +127,9 @@ export class Browser {
     this.headers = headers
   }
 
-  cookie(name: string): (Cookie & { path: string }) | undefined {
-    return [...this.cookies.values()].find((c) => c.name === name)
+  /** A cookie by name, from any origin or from the given one. */
+  cookie(name: string, origin?: string): (Cookie & { path: string }) | undefined {
+    return [...this.cookies.values()].find((c) => c.name === name && (!origin || c.origin === origin))
   }
 
   async request(url: string, init: RequestInit = {}): Promise<Response> {
@@ -188,7 +189,13 @@ export class Browser {
       const [, formAction = '', inner = ''] = match
       if (!action.test(formAction)) continue
       const fields: Record<string, string> = {}
-      for (const input of inner.matchAll(/<input[^>]*name="([^"]+)"[^>]*value="([^"]*)"/g)) fields[input[1] ?? ''] = input[2] ?? ''
+      for (const [tag] of inner.matchAll(/<input[^>]*>/g)) {
+        const name = /name="([^"]+)"/.exec(tag)?.[1]
+        const value = /value="([^"]*)"/.exec(tag)?.[1] ?? ''
+        // like a browser: checkboxes and radio buttons are sent only when checked
+        if (!name || (/type="(checkbox|radio)"/.test(tag) && !/\schecked/.test(tag))) continue
+        fields[name] = value
+      }
       return { action: formAction, fields }
     }
     throw new Error(`No form posting to ${String(action)}`)

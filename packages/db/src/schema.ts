@@ -17,6 +17,8 @@ export interface UsersTable {
   updated_at: UpdatedAt
   last_login_at: Date | null
   disabled_at: Date | null
+  /** Set when the user asked to delete the account; the row goes when every project confirmed. */
+  deletion_requested_at: ColumnType<Date | null, Date | null | undefined, Date | null>
 }
 
 export interface AppsTable {
