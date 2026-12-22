@@ -27,7 +27,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   for (const table of ['oidc_store', 'google_logins', 'rate_limits', 'audit_log', 'user_apps', 'users', 'apps'] as const) await db.deleteFrom(table).execute()
-  google().profile = { sub: '1001', email: 'Ala@Gmail.test', email_verified: true, name: 'Ala Kowalska', picture: 'https://img.test/a.png' }
+  google().profile = { sub: '1001', email: 'Ala@Gmail.test', email_verified: true, name: 'Ala Kowalska', given_name: 'Ala', picture: 'https://img.test/a.png' }
   google().authorizationRequests = []
   c = await insertClient(db)
   config = await rpConfig(hub, c)
@@ -66,7 +66,7 @@ describe('Google login', () => {
   it('creates a user on the first login and gives the project its hub id', async () => {
     const claims = await idToken(new Browser(hub, { 'accept-language': 'pl-PL,pl;q=0.9,en;q=0.8' }))
     const user = await db.selectFrom('users').selectAll().executeTakeFirstOrThrow()
-    expect(claims).toMatchObject({ sub: expect.stringMatching(/^[0-9a-f-]{36}$/) as unknown, email: 'ala@gmail.test', name: 'Ala Kowalska', locale: 'pl' })
+    expect(claims).toMatchObject({ sub: expect.stringMatching(/^[0-9a-f-]{36}$/) as unknown, email: 'ala@gmail.test', name: 'Ala Kowalska', given_name: 'Ala', locale: 'pl' })
     expect(uuidFromString(claims?.sub ?? '').equals(user.id)).toBe(true)
     expect(user).toMatchObject({ google_sub: '1001', email: 'ala@gmail.test', locale: 'pl', picture_url: 'https://img.test/a.png' })
     expect(user.last_login_at).toBeInstanceOf(Date)
@@ -174,5 +174,28 @@ describe('Google login', () => {
     const css = await hub.fetch(`${ISSUER}${href ?? ''}`)
     expect(css.headers.get('content-type')).toMatch(/text\/css/)
     expect(css.headers.get('cache-control')).toContain('immutable')
+  })
+
+  it('uses the theme picked on the home page', async () => {
+    const res = await hub.fetch(`${ISSUER}/auth/google/callback?state=x`, { headers: { cookie: 'theme=dark' } })
+    const page = await res.text()
+    expect(page).toContain('<html lang="en" data-theme="dark">')
+    expect(page).toContain('<meta name="theme-color" content="#1b1d23">')
+    const odd = await (await hub.fetch(`${ISSUER}/auth/google/callback?state=x`, { headers: { cookie: 'theme="><script>' } })).text()
+    expect(odd).toContain('<html lang="en">')
+  })
+
+  it('shows the logo and serves the icons', async () => {
+    const page = await (await new Browser(hub).follow(`${ISSUER}/auth/google/callback?state=x`)).response.text()
+    expect(page).toContain('<img class="logo on-light" src="/img/logo-light.svg" alt="pepelke.com account"')
+    expect(page).toContain('<img class="logo on-dark" src="/img/logo-dark.svg" alt="pepelke.com account"')
+    expect(page).toContain('<link rel="icon" href="/favicon.ico" sizes="48x48">')
+    for (const [path, type] of [['/favicon.ico', 'image/x-icon'], ['/img/logo-dark.svg', 'image/svg+xml'], ['/site.webmanifest', 'application/manifest+json']] as const) {
+      const res = await hub.fetch(ISSUER + path)
+      expect(res.status, path).toBe(200)
+      expect(res.headers.get('content-type'), path).toContain(type)
+      expect(res.headers.get('cache-control'), path).toBe('public, max-age=86400')
+      expect(res.headers.get('x-content-type-options'), path).toBe('nosniff')
+    }
   })
 })

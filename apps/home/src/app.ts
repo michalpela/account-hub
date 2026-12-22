@@ -2,7 +2,8 @@ import { createAuthClient, sqlStore, type AuthClient } from '@account-hub/auth-c
 import { appsOfUser, AUDIT_RETENTION_DAYS, requestAccountDeletion, uuidFromString, type Db } from '@account-hub/db'
 import { isLocale, pickLocale, type Locale } from '@account-hub/i18n'
 import {
-  checkCsrfToken, createLogger, css, cssPath, csrfToken, sameOriginPost, securityHeaders, type Logger,
+  brandRoutes, checkCsrfToken, createLogger, css, cssPath, csrfToken, sameOriginPost, securityHeaders, themeContext, themeRoute,
+  type Logger,
 } from '@account-hub/web'
 import express, { type Express, type NextFunction, type Request, type Response } from 'express'
 import { CompiledQuery, sql } from 'kysely'
@@ -44,10 +45,12 @@ export function createHomeApp({ config, db, log = createLogger(), fetch }: HomeD
     const current = auth.user(req)
     if (!current) return undefined
     const id = uuidFromString(current.sub)
-    const user = await db.selectFrom('users').select(['name', 'email', 'locale', 'disabled_at'])
+    const user = await db.selectFrom('users').select(['name', 'given_name', 'email', 'locale', 'disabled_at'])
       .where('id', '=', id).executeTakeFirst()
     if (!user || user.disabled_at) return undefined
-    return { id, sub: current.sub, name: user.name, email: user.email, locale: isLocale(user.locale) ? user.locale : pickLocale(user.locale) }
+    // older accounts get the first name at the next login; until then the first word of the name
+    const firstName = user.given_name ?? user.name.split(/\s+/)[0] ?? user.name
+    return { id, sub: current.sub, name: user.name, firstName, email: user.email, locale: isLocale(user.locale) ? user.locale : pickLocale(user.locale) }
   }
 
   const appColumns = ['apps.id', 'apps.name', 'apps.description', 'apps.url'] as const
@@ -68,6 +71,9 @@ export function createHomeApp({ config, db, log = createLogger(), fetch }: HomeD
   app.disable('x-powered-by')
   app.set('trust proxy', 1) // one hop: the LiteSpeed proxy on the hosting
   app.use(securityHeaders(config.homeUrl))
+  app.use(themeContext())
+  // the theme button; a theme is not personal data and changes nothing else, so no CSRF token is needed
+  app.post('/theme', sameOriginPost(config.homeUrl), express.urlencoded({ extended: false, limit: '1kb' }), themeRoute(config.homeUrl))
 
   app.get('/health', async (_req, res) => {
     try {
@@ -80,6 +86,7 @@ export function createHomeApp({ config, db, log = createLogger(), fetch }: HomeD
   app.get(cssPath, (_req, res) => {
     res.type('text/css').set('cache-control', 'public, max-age=31536000, immutable').send(css)
   })
+  for (const route of brandRoutes()) app.get(route.path, route.handler)
 
   app.use(auth.router())
   app.use(auth.session())
@@ -87,7 +94,7 @@ export function createHomeApp({ config, db, log = createLogger(), fetch }: HomeD
   app.get('/', async (req, res) => {
     const viewer = await viewerOf(req)
     const { mine, available } = await appsFor(viewer?.id)
-    res.type('html').send(renderHome(viewer?.locale ?? browserLocale(req), viewer, mine, available))
+    res.type('html').send(renderHome(viewer?.locale ?? browserLocale(req), viewer, mine, available, `${config.homeUrl}/og-image.png`))
   })
 
   app.get('/settings', auth.requireLogin(), async (req, res) => {
@@ -97,7 +104,7 @@ export function createHomeApp({ config, db, log = createLogger(), fetch }: HomeD
       return
     }
     const csrf = csrfToken([config.cookieSecret], 'settings', viewer.sub)
-    res.type('html').send(renderSettings(viewer.locale, viewer, csrf, req.query['saved'] === '1'))
+    res.type('html').send(renderSettings(viewer.locale, viewer, csrf, req.query['saved'] === '1' ? 'saved' : undefined))
   })
 
   app.post('/settings/language', sameOriginPost(config.homeUrl), express.urlencoded({ extended: false, limit: '2kb' }), async (req, res) => {
@@ -107,16 +114,27 @@ export function createHomeApp({ config, db, log = createLogger(), fetch }: HomeD
       res.status(401).type('text/plain').send('Log in first')
       return
     }
+    // a failed save shows the settings again with a red message and a fresh form
+    const failed = (status: number) => {
+      const csrf = csrfToken([config.cookieSecret], 'settings', viewer.sub)
+      res.status(status).type('html').send(renderSettings(viewer.locale, viewer, csrf, 'failed'))
+    }
     if (!checkCsrfToken([config.cookieSecret], 'settings', viewer.sub, body?.['csrf'])) {
-      res.status(403).type('text/plain').send('Invalid form')
+      failed(403)
       return
     }
     const locale = body?.['locale']
     if (typeof locale !== 'string' || !isLocale(locale)) {
-      res.status(400).type('text/plain').send('Unknown language')
+      failed(400)
       return
     }
-    await db.updateTable('users').set({ locale }).where('id', '=', viewer.id).execute()
+    try {
+      await db.updateTable('users').set({ locale }).where('id', '=', viewer.id).execute()
+    } catch (error) {
+      log.error('language not saved', { error })
+      failed(500)
+      return
+    }
     res.redirect(303, '/settings?saved=1')
   })
 

@@ -4,6 +4,8 @@ export const pl = {
   common: {
     siteName: 'pepelke.com',
     accountName: 'Konto pepelke.com',
+    toDark: 'Włącz ciemny motyw',
+    toLight: 'Włącz jasny motyw',
   },
   language: {
     pl: 'Polski',
@@ -33,6 +35,7 @@ export const pl = {
     hello: 'Cześć, {{name}}',
     intro: 'Jedno konto do wszystkich aplikacji pepelke.com. Zaloguj się raz przez Google i korzystaj z każdej aplikacji.',
     login: 'Zaloguj się przez Google',
+    loginShort: 'Zaloguj się',
     yourApps: 'Twoje aplikacje',
     noApps: 'Nie korzystasz jeszcze z żadnej aplikacji.',
     available: 'Dostępne aplikacje',
@@ -55,9 +58,10 @@ export const pl = {
     languageHelp: 'Używany na tych stronach i przekazywany aplikacjom.',
     save: 'Zapisz',
     saved: 'Zapisano.',
+    saveFailed: 'Nie udało się zapisać zmian. Spróbuj ponownie.',
     deleteTitle: 'Usuń konto',
     deleteIntro: 'Usuwa Twoje konto pepelke.com. Aplikacje, z których korzystasz, dostaną prośbę o usunięcie Twoich danych.',
-    deleteStart: 'Usuń konto…',
+    deleteStart: 'Usuń konto',
   },
   deletion: {
     title: 'Usuń swoje konto',

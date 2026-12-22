@@ -11,6 +11,8 @@ export interface UsersTable {
   google_sub: string
   email: string
   name: string
+  /** First name from Google; empty until the next login for older accounts. */
+  given_name: ColumnType<string | null, string | null | undefined, string | null>
   locale: string
   picture_url: string | null
   created_at: CreatedAt

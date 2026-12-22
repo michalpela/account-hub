@@ -3,6 +3,8 @@ export const en = {
   common: {
     siteName: 'pepelke.com',
     accountName: 'pepelke.com account',
+    toDark: 'Switch to the dark theme',
+    toLight: 'Switch to the light theme',
   },
   language: {
     pl: 'Polski',
@@ -32,6 +34,7 @@ export const en = {
     hello: 'Hello, {{name}}',
     intro: 'One account for all pepelke.com apps. Log in once with Google and use every app.',
     login: 'Log in with Google',
+    loginShort: 'Log in',
     yourApps: 'Your apps',
     noApps: 'You do not use any app yet.',
     available: 'Available apps',
@@ -54,9 +57,10 @@ export const en = {
     languageHelp: 'Used on these pages and passed to the apps.',
     save: 'Save',
     saved: 'Saved.',
+    saveFailed: 'Your changes could not be saved. Please try again.',
     deleteTitle: 'Delete account',
     deleteIntro: 'Deletes your pepelke.com account. The apps you used are asked to delete your data there.',
-    deleteStart: 'Delete account…',
+    deleteStart: 'Delete account',
   },
   deletion: {
     title: 'Delete your account',

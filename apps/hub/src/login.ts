@@ -26,14 +26,14 @@ async function upsertUser(db: Db, profile: GoogleProfile, locale: string): Promi
   if (existing) {
     if (existing.disabled_at) return undefined
     await db.updateTable('users')
-      .set({ email: profile.email, name, picture_url: profile.picture ?? null, last_login_at: now })
+      .set({ email: profile.email, name, given_name: profile.givenName ?? null, picture_url: profile.picture ?? null, last_login_at: now })
       .where('id', '=', existing.id).execute()
     return { id: uuidToString(existing.id), created: false }
   }
   const id = uuidv7()
   try {
     await db.insertInto('users').values({
-      id, google_sub: profile.sub, email: profile.email, name, locale,
+      id, google_sub: profile.sub, email: profile.email, name, given_name: profile.givenName ?? null, locale,
       picture_url: profile.picture ?? null, last_login_at: now,
     }).execute()
     return { id: uuidToString(id), created: true }

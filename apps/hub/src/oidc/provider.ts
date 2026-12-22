@@ -37,7 +37,7 @@ export function createProvider(config: HubConfig, db: Db): Provider {
     scopes: [...SCOPES],
     claims: {
       openid: ['sub'],
-      profile: ['name', 'locale', 'picture'],
+      profile: ['name', 'given_name', 'locale', 'picture'],
       email: ['email', 'email_verified'],
     },
     // claims go into the ID token, because the userinfo endpoint is turned off

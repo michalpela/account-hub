@@ -60,7 +60,7 @@ beforeEach(async () => {
     await db.deleteFrom(table).execute()
   }
   await db.deleteFrom('apps').where('id', '!=', 'home').execute()
-  google().profile = { sub: '1001', email: 'ala@gmail.test', email_verified: true, name: 'Ala <b>Kowalska</b>' }
+  google().profile = { sub: '1001', email: 'ala@gmail.test', email_verified: true, name: 'Ala <b>Kowalska</b>', given_name: 'Ala<i>' }
 })
 
 const browser = (headers: Record<string, string> = { 'accept-language': 'pl' }) =>
@@ -85,6 +85,18 @@ describe('home page', () => {
     expect(page).toContain('Rozliczka')
     expect(page).not.toContain('Hidden')
     expect(page).not.toContain('>pepelke.com</strong>') // the home app itself is not listed
+    expect(page).toContain('<a href="/" class="brand"><img class="logo on-light"')
+    expect(page).toContain('<button type="submit" name="theme" value="dark" class="to-dark"')
+    expect(page).toContain(`<meta property="og:image" content="${HOME}/og-image.png">`)
+    const og = await browser().request(`${HOME}/og-image.png`)
+    expect(og.status).toBe(200)
+    expect(og.headers.get('content-type')).toBe('image/png')
+  })
+
+  it('greets an account without a first name from Google by the first word of the name', async () => {
+    const b = await loggedIn()
+    await db.updateTable('users').set({ given_name: null }).execute()
+    expect(await text(b, `${HOME}/`)).toContain('<h1>Cześć, Ala</h1>')
   })
 
   it('logs in and shows the user apps and the other available apps', async () => {
@@ -94,7 +106,7 @@ describe('home page', () => {
     const user = await db.selectFrom('users').select('id').executeTakeFirstOrThrow()
     await db.insertInto('user_apps').values({ user_id: user.id, app_id: 'slots' }).execute()
     const page = await text(b, `${HOME}/`)
-    expect(page).toContain('Cześć, Ala &lt;b&gt;Kowalska&lt;/b&gt;') // escaped
+    expect(page).toContain('<h1>Cześć, Ala&lt;i&gt;</h1>') // only the first name, escaped
     const [mine = '', available = ''] = page.split('Dostępne aplikacje')
     expect(mine).toContain('Slots')
     expect(mine).not.toContain('Rozliczka')
@@ -135,7 +147,7 @@ describe('privacy policy', () => {
     expect(page).toContain('<p>Rozliczka przechowuje wpisy testowe.</p>')
     expect(page).toContain('<p>Drugi akapit.</p>')
     for (const path of ['/', '/nope', '/prywatnosc']) {
-      expect(await text(browser(), `${HOME}${path}`), path).toContain('<footer><a href="/prywatnosc">Polityka prywatności</a></footer>')
+      expect(await text(browser(), `${HOME}${path}`), path).toContain('<footer><a href="/prywatnosc">Polityka prywatności</a><span class="sep" aria-hidden="true">·</span><span class="copyright">© ' + String(new Date().getUTCFullYear()) + ' <img class="logo on-light"')
     }
   })
 
@@ -162,6 +174,33 @@ describe('privacy policy', () => {
   })
 })
 
+describe('theme button', () => {
+  it('saves the picked theme and goes back to the same page', async () => {
+    const b = browser()
+    const res = await b.request(`${HOME}/theme`, {
+      method: 'POST', redirect: 'manual', body: 'theme=dark',
+      headers: { 'content-type': 'application/x-www-form-urlencoded', origin: HOME, referer: `${HOME}/prywatnosc` },
+    })
+    expect(res.status).toBe(303)
+    expect(res.headers.get('location')).toBe('/prywatnosc')
+    const cookie = res.headers.get('set-cookie') ?? ''
+    expect(cookie.startsWith('theme=dark;')).toBe(true)
+    for (const part of ['Max-Age=31536000', 'Domain=home.test', 'Path=/', 'HttpOnly', 'Secure', 'SameSite=Lax']) expect(cookie).toContain(part)
+    expect(await text(b, `${HOME}/`)).toContain('<html lang="pl" data-theme="dark">')
+  })
+
+  it('ignores other values, foreign pages and posts from other sites', async () => {
+    const post = (body: string, headers: Record<string, string>) => browser().request(`${HOME}/theme`, {
+      method: 'POST', redirect: 'manual', body, headers: { 'content-type': 'application/x-www-form-urlencoded', ...headers },
+    })
+    const odd = await post('theme=blue', { origin: HOME, referer: 'https://evil.test/x' })
+    expect(odd.status).toBe(303)
+    expect(odd.headers.get('location')).toBe('/')
+    expect(odd.headers.get('set-cookie')).toBeNull()
+    expect((await post('theme=dark', { origin: 'https://evil.test' })).status).toBe(403)
+  })
+})
+
 describe('settings', () => {
   it('need a login', async () => {
     const res = await browser().request(`${HOME}/settings`)
@@ -178,7 +217,7 @@ describe('settings', () => {
     expect(url).toBe(`${HOME}/settings?saved=1`)
     const after = await response.text()
     expect(after).toContain('<html lang="en">')
-    expect(after).toContain('Saved.')
+    expect(after).toContain('<p class="notice success" role="status">Saved.</p>')
     expect((await db.selectFrom('users').select('locale').executeTakeFirstOrThrow()).locale).toBe('en')
   })
 
@@ -189,7 +228,9 @@ describe('settings', () => {
     expect((await b.submit(target, { ...form.fields, locale: 'en' }, 'https://evil.test')).response.status).toBe(403)
     expect((await b.submit(target, { locale: 'en' })).response.status).toBe(403)
     expect((await b.submit(target, { ...form.fields, csrf: 'x'.repeat(43), locale: 'en' })).response.status).toBe(403)
-    expect((await b.submit(target, { ...form.fields, locale: 'xx' })).response.status).toBe(400)
+    const bad = (await b.submit(target, { ...form.fields, locale: 'xx' })).response
+    expect(bad.status).toBe(400)
+    expect(await bad.text()).toContain('<p class="notice error" role="alert">Nie udało się zapisać zmian. Spróbuj ponownie.</p>')
     expect((await db.selectFrom('users').select('locale').executeTakeFirstOrThrow()).locale).toBe('pl')
   })
 

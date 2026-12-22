@@ -1,30 +1,31 @@
 import { LOCALES, translator, type Locale, type Translate } from '@account-hub/i18n'
-import { html, page, type PageOptions, type SafeHtml } from '@account-hub/web'
+import { html, logo, page, themeButton, type PageOptions, type SafeHtml } from '@account-hub/web'
 
 /** Every home page has the privacy policy link at the bottom. */
 const view = (options: Omit<PageOptions, 'footer'>) =>
   page({ ...options, footer: html`<a href="/prywatnosc">${options.t('privacy.link')}</a>` })
 
 export type AppItem = { id: string; name: string; description: string | null; url: string }
-export type Viewer = { name: string; email: string; locale: Locale }
+export type Viewer = { name: string; firstName: string; email: string; locale: Locale }
 
 // the logout form needs no token: auth-client accepts the post only from this site (Origin check)
 function header(t: Translate, viewer: Viewer | undefined): SafeHtml {
+  const theme = themeButton({ toDark: t('common.toDark'), toLight: t('common.toLight') })
   const nav = viewer
-    ? html`<nav><a href="/settings">${t('home.settings')}</a><form method="post" action="/auth/logout"><button type="submit" class="link">${t('home.logout')}</button></form></nav>`
-    : html`<nav><a href="/auth/login">${t('home.login')}</a></nav>`
-  return html`<a href="/">${t('common.siteName')}</a>${nav}`
+    ? html`<nav>${theme}<a href="/settings">${t('home.settings')}</a><form method="post" action="/auth/logout"><button type="submit" class="link">${t('home.logout')}</button></form></nav>`
+    : html`<nav>${theme}<a href="/auth/login">${t('home.loginShort')}</a></nav>`
+  return html`<a href="/" class="brand">${logo(t('common.siteName'))}</a>${nav}`
 }
 
 const appList = (t: Translate, apps: AppItem[], action: 'open' | 'start') => html`<ul class="apps">${apps.map((app) => html`
 <li><span><strong>${app.name}</strong>${app.description ? html`<span class="muted">${app.description}</span>` : html``}</span>
 <a class="button${action === 'start' ? ' secondary' : ''}" href="${app.url}">${t(action === 'open' ? 'home.open' : 'home.start')}</a></li>`)}</ul>`
 
-export function renderHome(locale: Locale, viewer: Viewer | undefined, mine: AppItem[], available: AppItem[]): string {
+export function renderHome(locale: Locale, viewer: Viewer | undefined, mine: AppItem[], available: AppItem[], ogImage?: string): string {
   const t = translator(locale)
   const body = viewer
     ? html`
-<h1>${t('home.hello', { name: viewer.name })}</h1>
+<h1>${t('home.hello', { name: viewer.firstName })}</h1>
 <h2>${t('home.yourApps')}</h2>
 ${mine.length ? appList(t, mine, 'open') : html`<p class="muted">${t('home.noApps')}</p>`}
 <h2>${t('home.available')}</h2>
@@ -34,29 +35,35 @@ ${available.length ? appList(t, available, 'start') : html`<p class="muted">${t(
 <p>${t('home.intro')}</p>
 <div class="actions"><a class="button" href="/auth/login">${t('home.login')}</a></div>
 ${available.length ? html`<h2>${t('home.available')}</h2>${appList(t, available, 'start')}` : html``}`
-  return view({ locale, t, title: t('home.title'), header: header(t, viewer), body })
+  return view({ locale, t, title: t('home.title'), header: header(t, viewer), body, width: 'wide', ...(ogImage ? { ogImage } : {}) })
 }
 
-export function renderSettings(locale: Locale, viewer: Viewer, csrf: string, saved: boolean): string {
+/** A message at the top of the settings page after a save. */
+export type SettingsNotice = 'saved' | 'failed' | undefined
+
+export function renderSettings(locale: Locale, viewer: Viewer, csrf: string, notice: SettingsNotice): string {
   const t = translator(locale)
   const body = html`
 <h1>${t('settings.title')}</h1>
-${saved ? html`<p class="notice" role="status">${t('settings.saved')}</p>` : html``}
-<h2>${t('settings.account')}</h2>
+${notice === 'saved' ? html`<p class="notice success" role="status">${t('settings.saved')}</p>` : html``}
+${notice === 'failed' ? html`<p class="notice error" role="alert">${t('settings.saveFailed')}</p>` : html``}
+<section class="setting">
+<div><h2>${t('settings.account')}</h2><p class="muted">${t('settings.fromGoogle')}</p></div>
 <dl><dt>${t('settings.name')}</dt><dd>${viewer.name}</dd><dt>${t('settings.email')}</dt><dd>${viewer.email}</dd></dl>
-<p class="muted">${t('settings.fromGoogle')}</p>
-<h2>${t('settings.language')}</h2>
-<form method="post" action="/settings/language">
+</section>
+<section class="setting">
+<div><h2><label for="locale">${t('settings.language')}</label></h2><p class="muted">${t('settings.languageHelp')}</p></div>
+<form method="post" action="/settings/language" class="row">
 <input type="hidden" name="csrf" value="${csrf}">
-<label for="locale">${t('settings.language')}</label>
 <select id="locale" name="locale">${LOCALES.map((l) => html`<option value="${l}"${l === viewer.locale ? html` selected` : html``}>${t(`language.${l}`)}</option>`)}</select>
-<p class="muted">${t('settings.languageHelp')}</p>
-<div class="actions"><button type="submit">${t('settings.save')}</button></div>
+<button type="submit">${t('settings.save')}</button>
 </form>
-<h2>${t('settings.deleteTitle')}</h2>
-<p>${t('settings.deleteIntro')}</p>
-<div class="actions"><a class="button secondary" href="/settings/delete">${t('settings.deleteStart')}</a></div>`
-  return view({ locale, t, title: t('settings.title'), header: header(t, viewer), body })
+</section>
+<section class="setting danger">
+<div><h2>${t('settings.deleteTitle')}</h2><p class="muted">${t('settings.deleteIntro')}</p></div>
+<div><a class="button danger" href="/settings/delete">${t('settings.deleteStart')}</a></div>
+</section>`
+  return view({ locale, t, title: t('settings.title'), header: header(t, viewer), body, width: 'wide' })
 }
 
 export function renderDeleteConfirm(locale: Locale, viewer: Viewer, apps: string[], csrf: string, mustConfirm: boolean): string {
@@ -65,14 +72,14 @@ export function renderDeleteConfirm(locale: Locale, viewer: Viewer, apps: string
 <h1>${t('deletion.title')}</h1>
 <p>${t('deletion.explain')}</p>
 ${apps.length ? html`<ul>${apps.map((name) => html`<li>${name}</li>`)}</ul>` : html`<p class="muted">${t('deletion.noApps')}</p>`}
-<p><strong>${t('deletion.final')}</strong></p>
-${mustConfirm ? html`<p class="notice" role="alert">${t('deletion.mustConfirm')}</p>` : html``}
+<p class="warning" role="note"><span class="warning-icon" aria-hidden="true">!</span><strong>${t('deletion.final')}</strong></p>
+${mustConfirm ? html`<p class="notice error" role="alert">${t('deletion.mustConfirm')}</p>` : html``}
 <form method="post" action="/settings/delete">
 <input type="hidden" name="csrf" value="${csrf}">
 <p><input type="checkbox" id="confirm" name="confirm" value="yes"> <label for="confirm" class="inline">${t('deletion.confirmLabel')}</label></p>
-<div class="actions"><button type="submit">${t('deletion.confirm')}</button><a class="button secondary" href="/settings">${t('deletion.cancel')}</a></div>
+<div class="actions"><button type="submit" class="danger solid">${t('deletion.confirm')}</button><a class="button secondary" href="/settings">${t('deletion.cancel')}</a></div>
 </form>`
-  return view({ locale, t, title: t('deletion.title'), header: header(t, viewer), body })
+  return view({ locale, t, title: t('deletion.title'), header: header(t, viewer), body, width: 'wide' })
 }
 
 export function renderDeleted(locale: Locale): string {
@@ -151,5 +158,5 @@ ${paragraphs(app.privacy[locale] ?? app.privacy.en ?? app.privacy.pl ?? '')}</se
     : html`<p class="muted">${t('privacy.noApps')}</p>`}
 <h2>${t('privacy.changesTitle')}</h2>
 <p>${t('privacy.changes')}</p>`
-  return view({ locale, t, title: t('privacy.title'), header: header(t, viewer), body })
+  return view({ locale, t, title: t('privacy.title'), header: header(t, viewer), body, width: 'wide' })
 }

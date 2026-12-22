@@ -11,7 +11,7 @@ export function createFindAccount(db: Db): FindAccount {
     } catch {
       return undefined
     }
-    const user = await db.selectFrom('users').select(['name', 'email', 'locale', 'picture_url'])
+    const user = await db.selectFrom('users').select(['name', 'given_name', 'email', 'locale', 'picture_url'])
       .where('id', '=', id).where('disabled_at', 'is', null).executeTakeFirst()
     if (!user) return undefined
     // the code exchange: remember that this user logged in to this project, before the project gets the token
@@ -25,6 +25,7 @@ export function createFindAccount(db: Db): FindAccount {
       claims: () => ({
         sub,
         name: user.name,
+        given_name: user.given_name ?? undefined,
         locale: user.locale,
         picture: user.picture_url ?? undefined,
         email: user.email,

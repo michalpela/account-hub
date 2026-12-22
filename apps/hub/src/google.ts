@@ -5,6 +5,7 @@ export type GoogleProfile = {
   email: string
   emailVerified: boolean
   name: string | undefined
+  givenName: string | undefined
   picture: string | undefined
   locale: string | undefined
 }
@@ -72,6 +73,7 @@ export function createGoogleLogin(options: GoogleOptions): GoogleLogin {
         email: email.toLowerCase(),
         emailVerified: claims['email_verified'] === true,
         name: text(claims['name'], 100),
+        givenName: text(claims['given_name'], 100),
         picture: text(claims['picture'], 1000),
         locale: text(claims['locale'], 35),
       }

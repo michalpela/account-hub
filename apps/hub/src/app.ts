@@ -1,5 +1,5 @@
 import type { Db } from '@account-hub/db'
-import { createLogger, css, cssPath, sameOriginPost, securityHeaders, type Logger } from '@account-hub/web'
+import { brandRoutes, createLogger, css, cssPath, sameOriginPost, securityHeaders, themeContext, type Logger } from '@account-hub/web'
 import { sql } from 'kysely'
 import express, { type Express, type NextFunction, type Request, type Response } from 'express'
 import { createAudit } from './audit.ts'
@@ -52,6 +52,8 @@ export function createHubApp({ config, db, google, login, log = createLogger(), 
   app.disable('x-powered-by')
   app.set('trust proxy', 1) // one hop: the LiteSpeed proxy on the hosting
   app.use(securityHeaders(config.issuer))
+  // the theme picked on pepelke.com (a cookie for the whole domain) is used on the account pages too
+  app.use(themeContext())
 
   app.get('/health', async (_req, res) => {
     try {
@@ -65,6 +67,7 @@ export function createHubApp({ config, db, google, login, log = createLogger(), 
   app.get(cssPath, (_req, res) => {
     res.type('text/css').set('cache-control', 'public, max-age=31536000, immutable').send(css)
   })
+  for (const route of brandRoutes()) app.get(route.path, route.handler)
 
   app.get('/auth', limit('authorize'))
   app.post('/token', limit('token'))

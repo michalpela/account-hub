@@ -37,5 +37,7 @@ for (const [name, app] of Object.entries(apps)) {
   })
   writeFileSync(`${out}/package.json`, JSON.stringify({ name: `account-hub-${name}`, private: true, main: 'server.js' }, null, 2) + '\n')
   cpSync(app.env, `${out}/.env.example`)
+  // logo and icons, read by the server from the assets folder next to it
+  cpSync('packages/web/assets', `${out}/assets`, { recursive: true })
   console.log(`built ${out}`)
 }

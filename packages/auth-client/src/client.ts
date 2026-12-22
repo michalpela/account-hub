@@ -11,6 +11,8 @@ export type HubUser = {
   /** Hub user id, the same in every project. */
   sub: string
   name: string
+  /** First name, when Google gave one. */
+  givenName: string | undefined
   email: string | undefined
   emailVerified: boolean
   picture: string | undefined
@@ -172,6 +174,7 @@ export function createAuthClient(options: AuthClientOptions) {
     const user: HubUser = {
       sub: claims.sub,
       name: typeof claims['name'] === 'string' ? claims['name'] : '',
+      givenName: typeof claims['given_name'] === 'string' ? claims['given_name'] : undefined,
       email: typeof claims['email'] === 'string' ? claims['email'] : undefined,
       emailVerified: claims['email_verified'] === true,
       picture: typeof claims['picture'] === 'string' ? claims['picture'] : undefined,

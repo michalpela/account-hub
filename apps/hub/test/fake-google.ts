@@ -12,6 +12,7 @@ export type FakeProfile = {
   email?: string
   email_verified?: boolean
   name?: string
+  given_name?: string
   picture?: string
   locale?: string
 }
@@ -20,7 +21,7 @@ type Pending = { clientId: string; redirectUri: string; nonce: string; challenge
 
 /** A small Google stand-in: discovery, JWKS, an authorization endpoint that answers at once, and a token endpoint. */
 export class FakeGoogle {
-  profile: FakeProfile = { sub: '1001', email: 'ala@gmail.test', email_verified: true, name: 'Ala Kowalska' }
+  profile: FakeProfile = { sub: '1001', email: 'ala@gmail.test', email_verified: true, name: 'Ala Kowalska', given_name: 'Ala' }
   /** Set to make the next authorization answer with this error, like a user pressing "Cancel". */
   denyNext = false
   /** Changes the ID token of the next exchange, to test that the hub rejects it. */
