@@ -1,5 +1,3 @@
-import mysql, { type Pool } from 'mysql2/promise'
-
 export type DbConfig = {
   host: string
   port: number
@@ -11,16 +9,16 @@ export type DbConfig = {
 
 type Env = Record<string, string | undefined>
 
-/** Czyta DB_* (albo np. TEST_DB_* z prefiksem `TEST_`). Brak wymaganej wartości to błąd startu. */
+/** Reads DB_* (or e.g. TEST_DB_* with prefix `TEST_`). A missing required value stops the app. */
 export function dbConfigFromEnv(env: Env = process.env, prefix = ''): DbConfig {
   const read = (name: string) => env[`${prefix}DB_${name}`]
   const required = (name: string) => {
     const value = read(name)
-    if (!value) throw new Error(`Brakuje ustawienia ${prefix}DB_${name}`)
+    if (!value) throw new Error(`Missing setting ${prefix}DB_${name}`)
     return value
   }
   const port = Number(read('PORT') ?? 3306)
-  if (!Number.isInteger(port) || port <= 0 || port > 65535) throw new Error(`Zły ${prefix}DB_PORT`)
+  if (!Number.isInteger(port) || port <= 0 || port > 65535) throw new Error(`Invalid ${prefix}DB_PORT`)
   const socketPath = read('SOCKET')
   return {
     host: read('HOST') ?? 'localhost',
@@ -30,17 +28,4 @@ export function dbConfigFromEnv(env: Env = process.env, prefix = ''): DbConfig {
     database: required('NAME'),
     ...(socketPath ? { socketPath } : {}),
   }
-}
-
-export function createPool(config: DbConfig): Pool {
-  return mysql.createPool({
-    ...config,
-    charset: 'utf8mb4_unicode_ci',
-    timezone: 'Z', // UTC
-    connectionLimit: 5, // hosting współdzielony: mało połączeń
-    waitForConnections: true,
-    multipleStatements: false,
-    supportBigNumbers: true,
-    bigNumberStrings: true,
-  })
 }

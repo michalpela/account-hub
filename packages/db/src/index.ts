@@ -1,1 +1,5 @@
-export { createPool, dbConfigFromEnv, type DbConfig } from './pool.js'
+export { dbConfigFromEnv, type DbConfig } from './config.ts'
+export { createDb, type Db } from './db.ts'
+export { createMigrator, migrateDown, migrateToLatest } from './migrate.ts'
+export { uuidFromString, uuidToString, uuidv7 } from './uuid.ts'
+export type * from './schema.ts'

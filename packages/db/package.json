@@ -6,6 +6,7 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
+    "kysely": "0.29.10",
     "mysql2": "3.27.0"
   }
 }

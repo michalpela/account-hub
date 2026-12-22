@@ -4,7 +4,7 @@ export default defineConfig({
   test: {
     include: ['apps/*/test/**/*.test.ts', 'packages/*/test/**/*.test.ts'],
     environment: 'node',
-    // testy integracyjne dzielą jedną bazę testową, więc pliki idą po kolei
+    // integration tests share one test database, so files run one at a time
     fileParallelism: false,
   },
 })

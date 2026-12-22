@@ -1,4 +1,4 @@
-# Tylko lokalnie: port na 127.0.0.1, hasła są lokalne i nie chronią niczego prawdziwego.
+# Local only: the port is bound to 127.0.0.1 and these passwords protect nothing real.
 services:
   mariadb:
     image: mariadb:10.11
