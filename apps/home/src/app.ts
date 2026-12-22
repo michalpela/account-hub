@@ -1,5 +1,5 @@
 import { createAuthClient, sqlStore, type AuthClient } from '@account-hub/auth-client'
-import { appsOfUser, requestAccountDeletion, uuidFromString, type Db } from '@account-hub/db'
+import { appsOfUser, AUDIT_RETENTION_DAYS, requestAccountDeletion, uuidFromString, type Db } from '@account-hub/db'
 import { isLocale, pickLocale, type Locale } from '@account-hub/i18n'
 import {
   checkCsrfToken, createLogger, css, cssPath, csrfToken, sameOriginPost, securityHeaders, type Logger,
@@ -8,12 +8,15 @@ import express, { type Express, type NextFunction, type Request, type Response }
 import { CompiledQuery, sql } from 'kysely'
 import type { HomeConfig } from './config.ts'
 import {
-  renderDeleteConfirm, renderDeleted, renderError, renderHome, renderLoginProblem, renderNotFound, renderSettings,
-  type AppItem, type Viewer,
+  renderDeleteConfirm, renderDeleted, renderError, renderHome, renderLoginProblem, renderNotFound, renderPrivacy, renderSettings,
+  type AppItem, type PrivacyApp, type Viewer,
 } from './pages.ts'
 
 /** Deleting the account needs a login at most this many seconds old. */
 export const FRESH_LOGIN_SECONDS = 10 * 60
+
+/** Date of the current privacy policy text; change it with every change of the text. Changes of app texts count by themselves. */
+export const PRIVACY_UPDATED = new Date('2026-12-23T00:00:00Z')
 
 export type HomeDeps = { config: HomeConfig; db: Db; log?: Logger; fetch?: typeof fetch }
 
@@ -162,6 +165,22 @@ export function createHomeApp({ config, db, log = createLogger(), fetch }: HomeD
     // the session row is already gone; drop the cookie too
     res.clearCookie('__Host-session', { httpOnly: true, secure: true, sameSite: 'lax', path: '/' })
     res.redirect(303, '/deleted')
+  })
+
+  // /prywatnosc is the address given to Google; /privacy is the same page
+  app.get(['/prywatnosc', '/privacy'], async (req, res) => {
+    const viewer = await viewerOf(req)
+    const rows = await db.selectFrom('apps').select(['id', 'name', 'url', 'privacy', 'updated_at'])
+      .where('listed', '=', 1).where('disabled_at', 'is', null).where('id', '!=', config.clientId).orderBy('name').execute()
+    const apps: PrivacyApp[] = rows.map((row) => ({
+      id: row.id, name: row.name, url: row.url,
+      privacy: row.privacy ? JSON.parse(row.privacy) as PrivacyApp['privacy'] : {},
+    }))
+    // the policy changes with every change of an app text, so the date follows the newest app
+    const updated = new Date(Math.max(PRIVACY_UPDATED.getTime(), ...rows.map((row) => row.updated_at.getTime())))
+    res.type('html').send(renderPrivacy(viewer?.locale ?? browserLocale(req), viewer, {
+      ...config.privacy, updated, retentionDays: AUDIT_RETENTION_DAYS, apps,
+    }))
   })
 
   app.get('/deleted', (req, res) => {

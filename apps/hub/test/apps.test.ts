@@ -25,7 +25,8 @@ beforeEach(async () => {
 const spec = (over: Record<string, unknown> = {}) => JSON.stringify({
   id: 'rozliczka', name: 'Rozliczka', url: 'https://rozliczka.pepelke.com/',
   redirect_uris: ['https://rozliczka.pepelke.com/auth/callback'],
-  jwks: { keys: [publicJwk] }, ...over,
+  jwks: { keys: [publicJwk] },
+  privacy: { pl: 'Rozliczka przechowuje grupy i wydatki.', en: 'Rozliczka stores groups and expenses.' }, ...over,
 })
 
 const problems = (text: string) => {
@@ -42,6 +43,13 @@ describe('app file', () => {
     expect(parseAppSpec(spec())).toMatchObject({
       scopes: ['openid', 'profile', 'email'], post_logout_redirect_uris: [], listed: true, disabled: false,
     })
+  })
+
+  it('needs a privacy text in both languages for a listed app', () => {
+    expect(problems(spec({ privacy: undefined }))).toContain('privacy: is required for a listed app')
+    expect(problems(spec({ privacy: { pl: 'Rozliczka przechowuje grupy i wydatki.' } }))).toContain('privacy.en')
+    expect(problems(spec({ privacy: { pl: 'za krótko', en: 'too short' } }))).toContain('too short')
+    expect(problems(spec({ privacy: undefined, listed: false }))).toBe('no error')
   })
 
   it('refuses a private key', async () => {

@@ -31,7 +31,7 @@ beforeAll(async () => {
   hub = await startHub(db)
   const { privateJwk, publicJwk } = await generateAppKey('slots')
   await saveApp(db, parseAppSpec(JSON.stringify({
-    id: 'slots', name: 'Slots', url: `${PROJECT}/`, redirect_uris: [`${PROJECT}/auth/callback`], jwks: { keys: [publicJwk] },
+    id: 'slots', name: 'Slots', url: `${PROJECT}/`, redirect_uris: [`${PROJECT}/auth/callback`], jwks: { keys: [publicJwk] }, listed: false,
   })))
   sessions = memoryStore()
   store = sessions
@@ -157,6 +157,12 @@ describe('auth client', () => {
     const b = browser()
     await open(b, `${PROJECT}/private`)
     expect((await b.submit(`${PROJECT}/auth/logout`, {}, 'https://evil.test')).response.status).toBe(403)
+    const nullOrigin = (site: string) => b.request(`${PROJECT}/auth/logout`, {
+      method: 'POST', redirect: 'manual', headers: { origin: 'null', 'sec-fetch-site': site },
+    })
+    expect((await nullOrigin('cross-site')).status).toBe(403)
+    expect((await nullOrigin('same-origin')).status).toBe(303)
+    await open(b, `${PROJECT}/private`)
     expect((await (await b.request(`${PROJECT}/`)).json() as { user: unknown }).user).not.toBeNull()
     await b.submit(`${PROJECT}/auth/logout`)
     expect(b.cookie('__Host-session')).toBeUndefined()
@@ -245,7 +251,7 @@ describe('sql store', () => {
       await db.executeQuery(CompiledQuery.raw(statement))
     }
     expect(await columns()).toEqual(fromMigration)
-    expect(fromMigration.length).toBe(9)
+    expect(fromMigration.length).toBe(10)
   })
 
   it('works with MariaDB', async () => {

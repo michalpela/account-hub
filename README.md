@@ -49,6 +49,11 @@ npm run app -- list
 
 On the server the same commands are `node app.js ...` in the hub folder.
 
+A listed app (`"listed": true`, the default) must have a `privacy` text in Polish and English that says what
+the app stores and why. The privacy policy at `pepelke.com/prywatnosc` shows it in a section with the id
+`app-<id>`, so a project can link to `https://pepelke.com/prywatnosc#app-rozliczka`. Changing the text with
+`--update` also moves the policy date.
+
 ## Deleting an account
 
 A user deletes the account in the settings of the home page, after a fresh Google login (at most 10 minutes

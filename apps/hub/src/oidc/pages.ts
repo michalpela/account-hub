@@ -1,5 +1,5 @@
 import { pickLocale, translator, type Locale } from '@account-hub/i18n'
-import { html, page, raw, type SafeHtml } from '@account-hub/web'
+import { AUTOSUBMIT_SCRIPT, html, page, raw, type SafeHtml } from '@account-hub/web'
 
 export type ErrorKind = 'sessionExpired' | 'generic'
 
@@ -20,6 +20,18 @@ ${raw(form)}
 <button type="submit" form="op.logoutForm" name="logout" value="yes">${t('logout.confirm')}</button>
 <button type="submit" form="op.logoutForm" class="secondary">${t('logout.stay')}</button>
 </div>`)
+
+/**
+ * The logout started on a project page with its ID token: the form confirms the logout by itself.
+ * Without JavaScript the user sees one button.
+ */
+export const renderAutoLogoutPage = (locale: Locale, form: string) => render(locale, (t) => t('logout.title'), (t) => html`
+<h1>${t('logout.progress')}</h1>
+${raw(form
+    .replace('<form id="op.logoutForm"', '<form id="op.logoutForm" data-autosubmit')
+    .replace('</form>', '<input type="hidden" name="logout" value="yes"/></form>'))}
+<noscript><div class="actions"><button type="submit" form="op.logoutForm">${t('logout.confirm')}</button></div></noscript>
+<script>${raw(AUTOSUBMIT_SCRIPT)}</script>`)
 
 export const renderLogoutDonePage = (locale: Locale) => render(locale, (t) => t('logout.doneTitle'), (t) => html`
 <h1>${t('logout.doneTitle')}</h1>

@@ -25,6 +25,8 @@ export interface AppsTable {
   id: string
   name: string
   description: string | null
+  /** JSON: what the app stores, one text per language, e.g. {"pl": "...", "en": "..."} */
+  privacy: ColumnType<Json | null, Json | null | undefined, Json | null>
   url: string
   redirect_uris: Json
   post_logout_redirect_uris: ColumnType<Json, Json | undefined, Json>
@@ -110,6 +112,7 @@ export interface HubSessionsTable {
   created_at: Date
   expires_at: Date
   idle_expires_at: Date
+  id_token: ColumnType<string | null, string | null | undefined, string | null>
 }
 
 export interface HubOnceTable {

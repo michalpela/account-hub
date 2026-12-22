@@ -1,5 +1,9 @@
 import { LOCALES, translator, type Locale, type Translate } from '@account-hub/i18n'
-import { html, page, type SafeHtml } from '@account-hub/web'
+import { html, page, type PageOptions, type SafeHtml } from '@account-hub/web'
+
+/** Every home page has the privacy policy link at the bottom. */
+const view = (options: Omit<PageOptions, 'footer'>) =>
+  page({ ...options, footer: html`<a href="/prywatnosc">${options.t('privacy.link')}</a>` })
 
 export type AppItem = { id: string; name: string; description: string | null; url: string }
 export type Viewer = { name: string; email: string; locale: Locale }
@@ -30,7 +34,7 @@ ${available.length ? appList(t, available, 'start') : html`<p class="muted">${t(
 <p>${t('home.intro')}</p>
 <div class="actions"><a class="button" href="/auth/login">${t('home.login')}</a></div>
 ${available.length ? html`<h2>${t('home.available')}</h2>${appList(t, available, 'start')}` : html``}`
-  return page({ locale, t, title: t('home.title'), header: header(t, viewer), body })
+  return view({ locale, t, title: t('home.title'), header: header(t, viewer), body })
 }
 
 export function renderSettings(locale: Locale, viewer: Viewer, csrf: string, saved: boolean): string {
@@ -52,7 +56,7 @@ ${saved ? html`<p class="notice" role="status">${t('settings.saved')}</p>` : htm
 <h2>${t('settings.deleteTitle')}</h2>
 <p>${t('settings.deleteIntro')}</p>
 <div class="actions"><a class="button secondary" href="/settings/delete">${t('settings.deleteStart')}</a></div>`
-  return page({ locale, t, title: t('settings.title'), header: header(t, viewer), body })
+  return view({ locale, t, title: t('settings.title'), header: header(t, viewer), body })
 }
 
 export function renderDeleteConfirm(locale: Locale, viewer: Viewer, apps: string[], csrf: string, mustConfirm: boolean): string {
@@ -68,12 +72,12 @@ ${mustConfirm ? html`<p class="notice" role="alert">${t('deletion.mustConfirm')}
 <p><input type="checkbox" id="confirm" name="confirm" value="yes"> <label for="confirm" class="inline">${t('deletion.confirmLabel')}</label></p>
 <div class="actions"><button type="submit">${t('deletion.confirm')}</button><a class="button secondary" href="/settings">${t('deletion.cancel')}</a></div>
 </form>`
-  return page({ locale, t, title: t('deletion.title'), header: header(t, viewer), body })
+  return view({ locale, t, title: t('deletion.title'), header: header(t, viewer), body })
 }
 
 export function renderDeleted(locale: Locale): string {
   const t = translator(locale)
-  return page({
+  return view({
     locale, t, title: t('deletion.doneTitle'), header: header(t, undefined),
     body: html`<h1>${t('deletion.doneTitle')}</h1><p>${t('deletion.doneText')}</p><div class="actions"><a class="button secondary" href="/">${t('home.backHome')}</a></div>`,
   })
@@ -81,7 +85,7 @@ export function renderDeleted(locale: Locale): string {
 
 export function renderNotFound(locale: Locale, viewer: Viewer | undefined): string {
   const t = translator(locale)
-  return page({
+  return view({
     locale, t, title: t('home.notFoundTitle'), header: header(t, viewer),
     body: html`<h1>${t('home.notFoundTitle')}</h1><p>${t('home.notFound')}</p><div class="actions"><a class="button" href="/">${t('home.backHome')}</a></div>`,
   })
@@ -89,7 +93,7 @@ export function renderNotFound(locale: Locale, viewer: Viewer | undefined): stri
 
 export function renderError(locale: Locale): string {
   const t = translator(locale)
-  return page({
+  return view({
     locale, t, title: t('error.title'), header: header(t, undefined),
     body: html`<h1>${t('error.title')}</h1><p>${t('error.generic')}</p><div class="actions"><a class="button" href="/">${t('home.backHome')}</a></div>`,
   })
@@ -97,10 +101,55 @@ export function renderError(locale: Locale): string {
 
 export function renderLoginProblem(locale: Locale, cancelled: boolean): string {
   const t = translator(locale)
-  return page({
+  return view({
     locale, t, title: t(cancelled ? 'login.cancelledTitle' : 'login.failedTitle'), header: header(t, undefined),
     body: html`<h1>${t(cancelled ? 'login.cancelledTitle' : 'login.failedTitle')}</h1>
 <p>${t(cancelled ? 'login.cancelledText' : 'login.failedText')}</p>
 <div class="actions"><a class="button" href="/auth/login">${t('login.retry')}</a><a class="button secondary" href="/">${t('home.backHome')}</a></div>`,
   })
+}
+
+/** An app on the privacy page, with its own text in each language. */
+export type PrivacyApp = { id: string; name: string; url: string; privacy: Partial<Record<Locale, string>> }
+
+export type PrivacyInfo = { controller: string; email: string; updated: Date; retentionDays: number; apps: PrivacyApp[] }
+
+// a blank line in the app text starts a new paragraph
+const paragraphs = (text: string) => text.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean).map((p) => html`<p>${p}</p>`)
+
+export function renderPrivacy(locale: Locale, viewer: Viewer | undefined, info: PrivacyInfo): string {
+  const t = translator(locale)
+  const date = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' }).format(info.updated)
+  const body = html`
+<h1>${t('privacy.title')}</h1>
+<p class="muted">${t('privacy.updated', { date })}</p>
+<p>${t('privacy.intro')}</p>
+<h2>${t('privacy.controllerTitle')}</h2>
+<p>${t('privacy.controller', { controller: info.controller })}</p>
+<p>${t('privacy.contact')} <a href="mailto:${info.email}">${info.email}</a></p>
+<h2>${t('privacy.dataTitle')}</h2>
+<ul><li>${t('privacy.dataGoogle')}</li><li>${t('privacy.dataAccount')}</li><li>${t('privacy.dataSecurity')}</li></ul>
+<p>${t('privacy.dataNo')}</p>
+<h2>${t('privacy.purposeTitle')}</h2>
+<ul><li>${t('privacy.purposeService')}</li><li>${t('privacy.purposeSecurity')}</li></ul>
+<h2>${t('privacy.sharingTitle')}</h2>
+<ul><li>${t('privacy.sharingApps')}</li><li>${t('privacy.sharingGoogle')}</li><li>${t('privacy.sharingHosting')}</li></ul>
+<h2>${t('privacy.cookiesTitle')}</h2>
+<p>${t('privacy.cookies')}</p>
+<h2>${t('privacy.retentionTitle')}</h2>
+<ul><li>${t('privacy.retentionAccount')}</li><li>${t('privacy.retentionLogs', { days: info.retentionDays })}</li><li>${t('privacy.retentionSessions')}</li></ul>
+<h2>${t('privacy.rightsTitle')}</h2>
+<p>${t('privacy.rights')}</p>
+<p>${t('privacy.complaint')}</p>
+<h2>${t('privacy.deletionTitle')}</h2>
+<p>${t('privacy.deletion')}</p>
+<h2>${t('privacy.appsTitle')}</h2>
+${info.apps.length
+    ? html`<p>${t('privacy.apps')}</p>${info.apps.map((app) => html`
+<section id="app-${app.id}"><h3><a href="${app.url}">${app.name}</a></h3>
+${paragraphs(app.privacy[locale] ?? app.privacy.en ?? app.privacy.pl ?? '')}</section>`)}`
+    : html`<p class="muted">${t('privacy.noApps')}</p>`}
+<h2>${t('privacy.changesTitle')}</h2>
+<p>${t('privacy.changes')}</p>`
+  return view({ locale, t, title: t('privacy.title'), header: header(t, viewer), body })
 }

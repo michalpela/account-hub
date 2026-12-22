@@ -12,6 +12,8 @@ export type StoredSession = {
   expiresAt: Date
   /** End of the session if the user does nothing. */
   idleExpiresAt: Date
+  /** The ID token of the login; sent to the hub on logout as proof that the user started it. */
+  idToken?: string | undefined
 }
 
 /**
@@ -78,6 +80,7 @@ CREATE TABLE IF NOT EXISTS hub_sessions (
   created_at DATETIME(3) NOT NULL,
   expires_at DATETIME(3) NOT NULL,
   idle_expires_at DATETIME(3) NOT NULL,
+  id_token TEXT CHARACTER SET ascii COLLATE ascii_bin NULL,
   KEY hub_sessions_sub (sub),
   KEY hub_sessions_expires (expires_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -91,7 +94,7 @@ CREATE TABLE IF NOT EXISTS hub_once (
 export type Query = (sql: string, params: unknown[]) => Promise<unknown>
 
 type SessionRow = {
-  user_id: string; sub: string; auth_time: Date; created_at: Date; expires_at: Date; idle_expires_at: Date
+  user_id: string; sub: string; auth_time: Date; created_at: Date; expires_at: Date; idle_expires_at: Date; id_token: string | null
 }
 
 /**
@@ -102,17 +105,17 @@ export function sqlStore(query: Query): SessionStore {
   return {
     create: async (idHash, s) => {
       await query(
-        'INSERT INTO hub_sessions (id_hash, user_id, sub, auth_time, created_at, expires_at, idle_expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-        [idHash, s.userId, s.sub, s.authTime, s.createdAt, s.expiresAt, s.idleExpiresAt],
+        'INSERT INTO hub_sessions (id_hash, user_id, sub, auth_time, created_at, expires_at, idle_expires_at, id_token) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        [idHash, s.userId, s.sub, s.authTime, s.createdAt, s.expiresAt, s.idleExpiresAt, s.idToken ?? null],
       )
     },
     get: async (idHash) => {
-      const rows = await query('SELECT user_id, sub, auth_time, created_at, expires_at, idle_expires_at FROM hub_sessions WHERE id_hash = ?', [idHash]) as SessionRow[]
+      const rows = await query('SELECT user_id, sub, auth_time, created_at, expires_at, idle_expires_at, id_token FROM hub_sessions WHERE id_hash = ?', [idHash]) as SessionRow[]
       const row = rows[0]
       if (!row) return undefined
       return {
         userId: row.user_id, sub: row.sub, authTime: row.auth_time, createdAt: row.created_at,
-        expiresAt: row.expires_at, idleExpiresAt: row.idle_expires_at,
+        expiresAt: row.expires_at, idleExpiresAt: row.idle_expires_at, idToken: row.id_token ?? undefined,
       }
     },
     touch: async (idHash, idleExpiresAt) => {

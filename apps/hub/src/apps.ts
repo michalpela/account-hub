@@ -36,10 +36,14 @@ const PublicEcJwk = z.object({
 
 const SCOPES = ['openid', 'profile', 'email'] as const
 
+const PrivacyText = z.string().trim().min(20, 'is too short; say what the app stores and why').max(3000)
+
 export const AppSpec = z.object({
   id: z.string().regex(/^[a-z][a-z0-9-]{1,39}$/, 'lower case letters, digits and "-", starting with a letter, 2-40 characters'),
   name: z.string().trim().min(1).max(100),
   description: z.string().trim().max(500).optional(),
+  /** What the app stores and why, in Polish and English. Shown in the privacy policy. */
+  privacy: z.object({ pl: PrivacyText, en: PrivacyText }).strict().optional(),
   url: SafeUrl,
   redirect_uris: z.array(SafeUrl).min(1).max(10),
   post_logout_redirect_uris: z.array(SafeUrl).max(10).default([]),
@@ -68,7 +72,9 @@ export const AppSpec = z.object({
   delete_url: SafeUrl.optional(),
   listed: z.boolean().default(true),
   disabled: z.boolean().default(false),
-}).strict()
+}).strict().refine((spec) => !spec.listed || spec.privacy, {
+  path: ['privacy'], error: 'is required for a listed app: {"pl": "...", "en": "..."} saying what the app stores and why',
+})
 
 export type AppSpec = z.output<typeof AppSpec>
 
@@ -92,6 +98,7 @@ function row(spec: AppSpec) {
   return {
     name: spec.name,
     description: spec.description ?? null,
+    privacy: spec.privacy ? JSON.stringify(spec.privacy) : null,
     url: spec.url,
     redirect_uris: JSON.stringify(spec.redirect_uris),
     post_logout_redirect_uris: JSON.stringify(spec.post_logout_redirect_uris),

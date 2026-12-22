@@ -1,11 +1,18 @@
-import { createHmac, timingSafeEqual } from 'node:crypto'
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 import type { NextFunction, Request, RequestHandler, Response } from 'express'
 
-/** Security headers for every response. HTML pages have no inline scripts or styles, so the CSP is strict. */
+/** The only inline script: it sends a form that the page marks with data-autosubmit (e.g. the logout form). */
+export const AUTOSUBMIT_SCRIPT = "document.querySelector('form[data-autosubmit]').submit()"
+
+/**
+ * Security headers for every response. Pages have no inline styles and no inline scripts except
+ * AUTOSUBMIT_SCRIPT, which the CSP allows by its hash.
+ */
 export function securityHeaders(origin: string): RequestHandler {
   const secure = origin.startsWith('https://')
   const csp = [
     "default-src 'none'",
+    `script-src 'sha256-${createHash('sha256').update(AUTOSUBMIT_SCRIPT).digest('base64')}'`,
     "style-src 'self'",
     "img-src 'self'",
     // forms post to the hub, which then redirects to a project, so other https targets must be allowed
@@ -17,7 +24,8 @@ export function securityHeaders(origin: string): RequestHandler {
     res.setHeader('content-security-policy', csp)
     res.setHeader('x-content-type-options', 'nosniff')
     res.setHeader('x-frame-options', 'DENY')
-    res.setHeader('referrer-policy', 'no-referrer')
+    // same-origin: no referrer for other sites; with no-referrer browsers would send "Origin: null" on our own form posts
+    res.setHeader('referrer-policy', 'same-origin')
     res.setHeader('cross-origin-opener-policy', 'same-origin')
     res.setHeader('permissions-policy', 'camera=(), microphone=(), geolocation=(), payment=()')
     res.setHeader('cache-control', 'no-store')
@@ -29,12 +37,14 @@ export function securityHeaders(origin: string): RequestHandler {
 /**
  * Blocks form posts from other sites. Browsers send Origin (or at least Sec-Fetch-Site) with every POST;
  * a request with neither does not come from a browser page, so it cannot carry a CSRF attack.
+ * "Origin: null" (sent under some referrer policies) is judged by Sec-Fetch-Site, which pages cannot change.
  */
 export function sameOriginPost(origin: string): RequestHandler {
   return (req: Request, res: Response, next: NextFunction) => {
     const sent = req.get('origin')
     const site = req.get('sec-fetch-site')
-    const ok = sent ? sent === origin : site === undefined || site === 'same-origin' || site === 'none'
+    const ok = sent && sent !== 'null' ? sent === origin
+      : site === 'same-origin' || site === 'none' || (site === undefined && sent === undefined)
     if (ok) {
       next()
       return

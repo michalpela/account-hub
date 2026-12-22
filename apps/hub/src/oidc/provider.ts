@@ -3,7 +3,7 @@ import Provider, { type Configuration, type KoaContextWithOIDC } from 'oidc-prov
 import type { HubConfig } from '../config.ts'
 import { createFindAccount } from './account.ts'
 import { createAdapterFactory } from './adapter.ts'
-import { pageLocale, renderErrorPage, renderLogoutDonePage, renderLogoutPage } from './pages.ts'
+import { pageLocale, renderAutoLogoutPage, renderErrorPage, renderLogoutDonePage, renderLogoutPage } from './pages.ts'
 
 const MINUTE = 60
 const DAY = 24 * 60 * MINUTE
@@ -71,7 +71,13 @@ export function createProvider(config: HubConfig, db: Db): Provider {
       clientCredentials: { enabled: false },
       rpInitiatedLogout: {
         enabled: true,
-        logoutSource: (ctx, form) => { ctx.body = renderLogoutPage(localeOf(ctx), form) },
+        logoutSource: (ctx, form) => {
+          // oidc-provider has checked the signature and audience of id_token_hint; it must also be for this user
+          const hint = ctx.oidc.entities.IdTokenHint as { payload?: { sub?: unknown } } | undefined
+          const sub = hint?.payload?.sub
+          const own = typeof sub === 'string' && sub === ctx.oidc.session?.accountId
+          ctx.body = own ? renderAutoLogoutPage(localeOf(ctx), form) : renderLogoutPage(localeOf(ctx), form)
+        },
         postLogoutSuccessSource: (ctx) => { ctx.body = renderLogoutDonePage(localeOf(ctx)) },
       },
     },

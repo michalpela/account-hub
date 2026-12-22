@@ -8,6 +8,8 @@ export type HomeConfig = {
   clientId: string
   clientKey: string
   cookieSecret: string
+  /** Shown in the privacy policy. */
+  privacy: { controller: string; email: string }
 }
 
 type Env = Record<string, string | undefined>
@@ -32,6 +34,12 @@ function origin(env: Env, name: string): string {
   return url.origin
 }
 
+function email(env: Env, name: string): string {
+  const text = required(env, name)
+  if (!/^[^\s@<>"]+@[^\s@<>"]+\.[a-z]{2,}$/i.test(text)) throw new Error(`${name} is not an email address`)
+  return text
+}
+
 export function homeConfigFromEnv(env: Env = process.env): HomeConfig {
   const port = Number(env['HOME_PORT'] ?? env['PORT'] ?? 3001)
   if (!Number.isInteger(port) || port <= 0 || port > 65535) throw new Error('Invalid PORT')
@@ -45,5 +53,6 @@ export function homeConfigFromEnv(env: Env = process.env): HomeConfig {
     clientId: env['HOME_CLIENT_ID'] ?? 'home',
     clientKey: required(env, 'HOME_CLIENT_KEY'),
     cookieSecret,
+    privacy: { controller: required(env, 'PRIVACY_CONTROLLER'), email: email(env, 'PRIVACY_EMAIL') },
   }
 }

@@ -1,5 +1,6 @@
+import { createHash } from 'node:crypto'
 import { uuidToString, type Db } from '@account-hub/db'
-import { createLogger } from '@account-hub/web'
+import { AUTOSUBMIT_SCRIPT, createLogger } from '@account-hub/web'
 import * as client from 'openid-client'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { hit } from '../src/rate-limit.ts'
@@ -58,12 +59,12 @@ describe('security headers', () => {
       const response = await hub.fetch(ISSUER + path)
       const h = response.headers
       expect(h.get('content-security-policy'), path).toBe(
-        "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self' https:; frame-ancestors 'none'; base-uri 'none'",
+        `default-src 'none'; script-src 'sha256-${createHash('sha256').update(AUTOSUBMIT_SCRIPT).digest('base64')}'; style-src 'self'; img-src 'self'; form-action 'self' https:; frame-ancestors 'none'; base-uri 'none'`,
       )
       expect(h.get('strict-transport-security'), path).toBe('max-age=31536000; includeSubDomains')
       expect(h.get('x-content-type-options'), path).toBe('nosniff')
       expect(h.get('x-frame-options'), path).toBe('DENY')
-      expect(h.get('referrer-policy'), path).toBe('no-referrer')
+      expect(h.get('referrer-policy'), path).toBe('same-origin')
       expect(h.get('cross-origin-opener-policy'), path).toBe('same-origin')
       expect(h.get('x-powered-by'), path).toBeNull()
     }

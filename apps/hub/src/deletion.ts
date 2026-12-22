@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { deleteOidcDataOf, uuidToString, type Db } from '@account-hub/db'
+import { AUDIT_RETENTION_DAYS, deleteOidcDataOf, uuidToString, type Db } from '@account-hub/db'
 import type { Logger } from '@account-hub/web'
 import { importJWK, SignJWT, type JWK } from 'jose'
 import { sql } from 'kysely'
@@ -107,8 +107,6 @@ export async function finishDeletions(db: Db): Promise<number> {
   }
   return ready.length
 }
-
-export const AUDIT_RETENTION_DAYS = 90
 
 /** Removes expired rows: OIDC data, logins in progress, limits, one-time keys, sessions and old audit entries. */
 export async function cleanup(db: Db, now = new Date()): Promise<void> {

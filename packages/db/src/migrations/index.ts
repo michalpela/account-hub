@@ -4,6 +4,8 @@ import * as m0002 from './0002_google_logins.ts'
 import * as m0003 from './0003_members_api.ts'
 import * as m0004 from './0004_home_sessions.ts'
 import * as m0005 from './0005_account_deletion.ts'
+import * as m0006 from './0006_app_privacy.ts'
+import * as m0007 from './0007_session_id_token.ts'
 
 // A static list instead of reading a folder: after the esbuild bundle the migration files are not on disk.
 const migrations: Record<string, Migration> = {
@@ -12,6 +14,8 @@ const migrations: Record<string, Migration> = {
   '0003_members_api': m0003,
   '0004_home_sessions': m0004,
   '0005_account_deletion': m0005,
+  '0006_app_privacy': m0006,
+  '0007_session_id_token': m0007,
 }
 
 export const migrationProvider: MigrationProvider = {

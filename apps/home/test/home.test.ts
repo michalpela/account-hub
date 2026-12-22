@@ -1,7 +1,8 @@
+import { createHash } from 'node:crypto'
 import type { Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { uuidFromString, type Db } from '@account-hub/db'
-import { silentLogger } from '@account-hub/web'
+import { AUTOSUBMIT_SCRIPT, silentLogger } from '@account-hub/web'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { generateAppKey, parseAppSpec, saveApp } from '../../hub/src/apps.ts'
 import { proxyFetch } from '../../hub/test/fake-google.ts'
@@ -26,6 +27,7 @@ async function addListedApp(id: string, name: string, listed = true) {
   await saveApp(db, parseAppSpec(JSON.stringify({
     id, name, description: `${name} description`, url: `https://${id}.test/`,
     redirect_uris: [`https://${id}.test/auth/callback`], jwks: { keys: [publicJwk] }, listed,
+    privacy: { pl: `${name} przechowuje wpisy testowe.\n\nDrugi akapit.`, en: `${name} stores test entries.` },
   })))
 }
 
@@ -40,6 +42,7 @@ beforeAll(async () => {
   const config = homeConfigFromEnv({
     HOME_URL: HOME, ISSUER, DB_NAME: 'account_hub_test', DB_USER: 'hub', DB_PASSWORD: 'hub-local-only',
     HOME_CLIENT_KEY: JSON.stringify(privateJwk), HOME_COOKIE_SECRET: 'home-cookie-secret-home-cookie-secret',
+    PRIVACY_CONTROLLER: 'Test Controller', PRIVACY_EMAIL: 'privacy@example.test',
   })
   const { app } = createHomeApp({ config, db, log: silentLogger, fetch: hub.fetch })
   server = await new Promise((resolve) => {
@@ -118,6 +121,47 @@ describe('home page', () => {
   })
 })
 
+describe('privacy policy', () => {
+  it('names the controller and contact, lists the apps and is linked from every page', async () => {
+    await addListedApp('rozliczka', 'Rozliczka')
+    await db.updateTable('apps').set({ updated_at: new Date('2026-01-01T00:00:00Z') }).execute()
+    const page = await text(browser(), `${HOME}/prywatnosc`)
+    expect(page).toContain('Polityka prywatności')
+    expect(page).toContain('Administratorem Twoich danych osobowych jest Test Controller.')
+    expect(page).toContain('<a href="mailto:privacy@example.test">privacy@example.test</a>')
+    expect(page).toContain('Dziennik zdarzeń: 90 dni.')
+    expect(page).toContain('23 grudnia 2026')
+    expect(page).toContain('<section id="app-rozliczka"><h3><a href="https://rozliczka.test/">Rozliczka</a></h3>')
+    expect(page).toContain('<p>Rozliczka przechowuje wpisy testowe.</p>')
+    expect(page).toContain('<p>Drugi akapit.</p>')
+    for (const path of ['/', '/nope', '/prywatnosc']) {
+      expect(await text(browser(), `${HOME}${path}`), path).toContain('<footer><a href="/prywatnosc">Polityka prywatności</a></footer>')
+    }
+  })
+
+  it('is in English at /privacy for English browsers', async () => {
+    const page = await text(browser({ 'accept-language': 'en' }), `${HOME}/privacy`)
+    expect(page).toContain('The controller of your personal data is Test Controller.')
+    expect(page).toContain('December 23, 2026')
+  })
+
+  it('shows the app text in the page language and dates the policy by the newest app change', async () => {
+    await addListedApp('slots', 'Slots')
+    await db.updateTable('apps').set({ updated_at: new Date('2027-03-01T12:00:00Z') }).execute()
+    const page = await text(browser({ 'accept-language': 'en' }), `${HOME}/privacy`)
+    expect(page).toContain('<p>Slots stores test entries.</p>')
+    expect(page).not.toContain('przechowuje')
+    expect(page).toContain('March 1, 2027')
+  })
+
+  it('refuses to start without the controller and contact', () => {
+    expect(() => homeConfigFromEnv({
+      HOME_URL: HOME, ISSUER, DB_NAME: 'x', DB_USER: 'x', DB_PASSWORD: 'x', HOME_CLIENT_KEY: '{}',
+      HOME_COOKIE_SECRET: 'x'.repeat(32), PRIVACY_CONTROLLER: 'A', PRIVACY_EMAIL: 'not an email',
+    })).toThrow('PRIVACY_EMAIL')
+  })
+})
+
 describe('settings', () => {
   it('need a login', async () => {
     const res = await browser().request(`${HOME}/settings`)
@@ -161,13 +205,32 @@ describe('logout', () => {
     const b = await loggedIn()
     const { url, response } = await b.submit(`${HOME}/auth/logout`)
     expect(url.startsWith(`${ISSUER}/session/end`)).toBe(true)
-    const confirm = Browser.form(await response.text(), /\/session\/end\/confirm$/)
-    const done = await b.submit(new URL(confirm.action, ISSUER).href, { ...confirm.fields, logout: 'yes' })
+    expect(new URL(url).searchParams.get('id_token_hint')).toMatch(/^ey/)
+    // the hub does not ask: the page sends its own form (here the test sends it, as the script would)
+    const page = await response.text()
+    expect(page).toContain('Wylogowywanie…')
+    expect(page).toContain('data-autosubmit')
+    // the CSP allows exactly this script by its hash
+    expect(page).toContain(`<script>${AUTOSUBMIT_SCRIPT}</script>`)
+    expect(response.headers.get('content-security-policy')).toContain(`'sha256-${createHash('sha256').update(AUTOSUBMIT_SCRIPT).digest('base64')}'`)
+    expect(page).not.toContain('Nie wylogowuj')
+    const confirm = Browser.form(page, /\/session\/end\/confirm$/)
+    expect(confirm.fields['logout']).toBe('yes')
+    const done = await b.submit(new URL(confirm.action, ISSUER).href, confirm.fields)
     expect(done.url).toBe(`${HOME}/`)
     expect(await done.response.text()).toContain('Zaloguj się przez Google')
     expect(b.cookie('__Host-hub_session')).toBeUndefined()
     expect(b.cookie('__Host-session')).toBeUndefined()
     expect(await db.selectFrom('hub_sessions').select('sub').execute()).toEqual([])
+  })
+
+  it('asks first when the logout link does not carry the ID token (e.g. a link on another site)', async () => {
+    const b = await loggedIn()
+    const url = `${ISSUER}/session/end?client_id=home&post_logout_redirect_uri=${encodeURIComponent(`${HOME}/`)}`
+    const page = await (await b.request(url)).text()
+    expect(page).toContain('Nie wylogowuj')
+    expect(page).not.toContain('data-autosubmit')
+    expect(b.cookie('__Host-hub_session')).toBeDefined()
   })
 })
 

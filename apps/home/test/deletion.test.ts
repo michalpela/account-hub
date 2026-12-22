@@ -44,6 +44,7 @@ beforeAll(async () => {
   const config = homeConfigFromEnv({
     HOME_URL: HOME, ISSUER, DB_NAME: 'account_hub_test', DB_USER: 'hub', DB_PASSWORD: 'hub-local-only',
     HOME_CLIENT_KEY: JSON.stringify(home.privateJwk), HOME_COOKIE_SECRET: 'home-cookie-secret-home-cookie-secret',
+    PRIVACY_CONTROLLER: 'Test Controller', PRIVACY_EMAIL: 'privacy@example.test',
   })
   homeFetch = await listen(createHomeApp({ config, db, log: silentLogger, fetch: hub.fetch }).app, HOME)
 
@@ -51,7 +52,7 @@ beforeAll(async () => {
   const slots = await generateAppKey('slots')
   await saveApp(db, parseAppSpec(JSON.stringify({
     id: 'slots', name: 'Slots', url: `${SLOTS}/`, redirect_uris: [`${SLOTS}/auth/callback`],
-    jwks: { keys: [slots.publicJwk] }, delete_url: `${SLOTS}/auth/hub/delete-user`,
+    jwks: { keys: [slots.publicJwk] }, delete_url: `${SLOTS}/auth/hub/delete-user`, listed: false,
   })))
   const auth = createAuthClient({
     issuer: ISSUER, clientId: 'slots', clientKey: JSON.stringify(slots.privateJwk), baseUrl: SLOTS,

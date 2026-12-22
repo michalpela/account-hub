@@ -42,6 +42,9 @@ The mysql2 pool must use UTC (`timezone: 'Z'`).
 - `return_to` after login accepts only local paths.
 - A new session id on every login; sessions end after 7 days without use or 30 days in total.
 - Logout is a `POST /auth/logout` from the project's own pages (other sites are refused).
+- With `hubLogout: true` the logout also ends the hub session. The session keeps the ID token of the login
+  and sends it to the hub (`id_token_hint`), so the hub logs out at once instead of asking. A logout link
+  without the token (for example from another site) still makes the hub ask first.
 - `auth.startLogin(res, { maxAge: 300 })` asks the hub for a fresh login, for example before deleting data.
 - `POST /auth/hub/delete-user`: the hub sends a signed token (`typ: account-deletion+jwt`) when a user
   deletes the whole account. The token is checked with the hub keys and used only once.

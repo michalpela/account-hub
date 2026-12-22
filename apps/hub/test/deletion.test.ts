@@ -33,7 +33,7 @@ beforeEach(async () => {
   for (const [id, deleteUrl] of [['slots', 'https://slots.test/auth/hub/delete-user'], ['quiet', undefined]] as const) {
     const { publicJwk } = await generateAppKey(id)
     await saveApp(db, parseAppSpec(JSON.stringify({
-      id, name: id, url: `https://${id}.test/`, redirect_uris: [`https://${id}.test/auth/callback`], jwks: { keys: [publicJwk] },
+      id, name: id, url: `https://${id}.test/`, redirect_uris: [`https://${id}.test/auth/callback`], jwks: { keys: [publicJwk] }, listed: false,
       ...(deleteUrl ? { delete_url: deleteUrl } : {}),
     })))
   }

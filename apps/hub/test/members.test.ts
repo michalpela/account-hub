@@ -20,7 +20,7 @@ let rozliczka: KeyedApp
 async function addApp(id: string): Promise<KeyedApp> {
   const { privateJwk, publicJwk } = await generateAppKey(id)
   const redirectUri = `https://${id}.test/auth/callback`
-  await saveApp(db, parseAppSpec(JSON.stringify({ id, name: id, url: `https://${id}.test/`, redirect_uris: [redirectUri], jwks: { keys: [publicJwk] } })))
+  await saveApp(db, parseAppSpec(JSON.stringify({ id, name: id, url: `https://${id}.test/`, redirect_uris: [redirectUri], jwks: { keys: [publicJwk] }, listed: false })))
   return { id, redirectUri, kid: String(privateJwk.kid), privateKey: await importJWK(privateJwk, 'ES256') as CryptoKey, privateJwk }
 }
 

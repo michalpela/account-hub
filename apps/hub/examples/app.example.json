@@ -2,6 +2,10 @@
   "id": "rozliczka",
   "name": "Rozliczka",
   "description": "Shared expenses",
+  "privacy": {
+    "pl": "Rozliczka przechowuje grupy, wydatki i rozliczenia, które tworzysz, oraz adresy e-mail osób, które zapraszasz do grupy. Dane służą tylko do działania aplikacji.",
+    "en": "Rozliczka stores the groups, expenses and settlements you create, and the email addresses of the people you invite to a group. The data is used only to run the app."
+  },
   "url": "https://rozliczka.pepelke.com/",
   "redirect_uris": ["https://rozliczka.pepelke.com/auth/callback"],
   "post_logout_redirect_uris": ["https://rozliczka.pepelke.com/"],

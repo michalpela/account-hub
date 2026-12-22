@@ -44,12 +44,14 @@ describe('createAuthClient', () => {
 
   it('refuses unsafe settings', () => {
     expect(() => createAuthClient({ ...base, baseUrl: 'http://slots.test' })).toThrow('https')
+    expect(() => createAuthClient({ ...base, issuer: 'http://konto.test' })).toThrow('issuer must use https')
     expect(() => createAuthClient({ ...base, cookieSecret: 'short' })).toThrow('32')
     expect(() => createAuthClient({ ...base, clientKey: JSON.stringify({ kty: 'EC', crv: 'P-256', x: 'a', y: 'b', kid: 'k1' }) })).toThrow('private JWK')
   })
 
   it('allows http for localhost', () => {
     expect(() => createAuthClient({ ...base, baseUrl: 'http://localhost:5173' })).not.toThrow()
+    expect(() => createAuthClient({ ...base, issuer: 'http://localhost:3000' })).not.toThrow()
   })
 })
 

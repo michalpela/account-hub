@@ -65,6 +65,9 @@ export function createAuthClient(options: AuthClientOptions) {
   if (base.protocol !== 'https:' && !local) throw new Error('baseUrl must use https')
   if (options.cookieSecret.length < 32) throw new Error('cookieSecret must have at least 32 characters')
   const baseUrl = base.origin
+  const issuerUrl = new URL(options.issuer)
+  const localIssuer = issuerUrl.hostname === 'localhost' || issuerUrl.hostname === '127.0.0.1'
+  if (issuerUrl.protocol !== 'https:' && !localIssuer) throw new Error('issuer must use https')
   const redirectUri = `${baseUrl}/auth/callback`
   const scopes = options.scopes ?? ['openid', 'profile', 'email']
   const idleMs = (options.idleSeconds ?? 7 * 24 * 3600) * 1000
@@ -86,9 +89,11 @@ export function createAuthClient(options: AuthClientOptions) {
   const config = () => {
     configPromise ??= (async () => {
       const c = await client.discovery(
-        new URL(options.issuer), options.clientId, { id_token_signed_response_alg: 'ES256' },
+        issuerUrl, options.clientId, { id_token_signed_response_alg: 'ES256' },
         client.PrivateKeyJwt({ key: await keyPromise, kid: keyJwk.kid }),
-        { [client.customFetch]: fetchImpl },
+        // plain http is allowed only for a hub on this computer (local development)
+        // eslint-disable-next-line @typescript-eslint/no-deprecated -- marked deprecated only as a warning; needed for http://localhost
+        { [client.customFetch]: fetchImpl, ...(localIssuer && issuerUrl.protocol === 'http:' ? { execute: [client.allowInsecureRequests] } : {}) },
       )
       c[client.customFetch] = fetchImpl
       return c
@@ -145,6 +150,7 @@ export function createAuthClient(options: AuthClientOptions) {
       return
     }
     let claims: client.IDToken | undefined
+    let idToken: string | undefined
     try {
       const url = new URL(req.originalUrl, baseUrl)
       const tokens = await client.authorizationCodeGrant(await config(), url, {
@@ -154,6 +160,7 @@ export function createAuthClient(options: AuthClientOptions) {
         ...(typeof pending['maxAge'] === 'number' ? { maxAge: pending['maxAge'] } : {}),
       })
       claims = tokens.claims()
+      idToken = tokens.id_token
     } catch {
       claims = undefined
     }
@@ -179,18 +186,18 @@ export function createAuthClient(options: AuthClientOptions) {
     const now = new Date()
     const session: StoredSession = {
       userId, sub: user.sub, authTime, createdAt: now,
-      expiresAt: new Date(now.getTime() + absoluteMs), idleExpiresAt: new Date(now.getTime() + idleMs),
+      expiresAt: new Date(now.getTime() + absoluteMs), idleExpiresAt: new Date(now.getTime() + idleMs), idToken,
     }
     await options.sessions.create(hashId(id), session)
     res.cookie(sessionCookie, id, { ...cookieBase, maxAge: absoluteMs })
     res.redirect(303, returnTo)
   }
 
-  /** Allows a post only from the project's own pages. */
+  /** Allows a post only from the project's own pages. "Origin: null" (sent under some referrer policies) is judged by Sec-Fetch-Site. */
   function sameOrigin(req: Request): boolean {
     const origin = req.get('origin')
     const site = req.get('sec-fetch-site')
-    return origin ? origin === baseUrl : site === undefined || site === 'same-origin'
+    return origin && origin !== 'null' ? origin === baseUrl : site === 'same-origin' || (site === undefined && origin === undefined)
   }
 
   async function logout(req: Request, res: Response) {
@@ -199,11 +206,14 @@ export function createAuthClient(options: AuthClientOptions) {
       return
     }
     const id = readCookie(req, sessionCookie)
+    const ended = id ? await options.sessions.get(hashId(id)) : undefined
     if (id) await options.sessions.delete(hashId(id))
     res.clearCookie(sessionCookie, cookieBase)
     if (options.hubLogout) {
       const url = new URL(`${options.issuer}/session/end`)
       url.searchParams.set('client_id', options.clientId)
+      // with the ID token the hub logs out at once; without it the hub asks first
+      if (ended?.idToken) url.searchParams.set('id_token_hint', ended.idToken)
       url.searchParams.set('post_logout_redirect_uri', `${baseUrl}/`)
       res.redirect(303, url.href)
       return

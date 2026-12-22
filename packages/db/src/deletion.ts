@@ -2,6 +2,9 @@ import { sql } from 'kysely'
 import type { Db } from './db.ts'
 import { uuidToString } from './uuid.ts'
 
+/** How long audit log entries (with IP addresses) are kept; also stated in the privacy policy. */
+export const AUDIT_RETENTION_DAYS = 90
+
 /** Projects that may keep data of the user: those the user logged in to or is a member of. */
 export async function appsOfUser(db: Db, userId: Buffer): Promise<{ id: string; name: string; deleteUrl: string | null }[]> {
   const rows = await db.selectFrom('apps')
