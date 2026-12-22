@@ -1,0 +1,16 @@
+{
+  "name": "@account-hub/auth-client",
+  "private": true,
+  "type": "module",
+  "description": "Log in to a pepelke.com project with the account hub (OpenID Connect).",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "jose": "6.3.1",
+    "openid-client": "6.9.1"
+  },
+  "peerDependencies": {
+    "express": "^5.0.0"
+  }
+}

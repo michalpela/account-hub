@@ -156,8 +156,11 @@ export class Browser {
     return response
   }
 
-  /** Follows redirects. Returns the first URL on an origin the browser does not know (for example the project). */
-  async follow(url: string, init: RequestInit = {}): Promise<{ url: string; response: Response }> {
+  /**
+   * Follows redirects. Returns the first URL on an origin the browser does not know (for example the project),
+   * or the first URL that starts with `stopAt`, without opening it.
+   */
+  async follow(url: string, init: RequestInit = {}, stopAt?: string): Promise<{ url: string; response: Response }> {
     let next = url
     let options = init
     for (let i = 0; i < 20; i++) {
@@ -166,7 +169,7 @@ export class Browser {
       const location = response.headers.get('location')
       if (response.status < 300 || response.status >= 400 || !location) return { url: next, response }
       next = new URL(location, next).href
-      if (!this.routes[new URL(next).origin]) return { url: next, response }
+      if (!this.routes[new URL(next).origin] || (stopAt && next.startsWith(stopAt))) return { url: next, response }
     }
     throw new Error('Too many redirects')
   }

@@ -25,6 +25,8 @@ export function clientMetadata(app: App): AdapterPayload {
     token_endpoint_auth_method: 'private_key_jwt',
     token_endpoint_auth_signing_alg: 'ES256',
     id_token_signed_response_alg: 'ES256',
+    // projects can then ask for a fresh login before dangerous actions
+    require_auth_time: true,
   }
 }
 
