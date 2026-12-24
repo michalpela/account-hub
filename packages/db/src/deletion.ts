@@ -39,7 +39,8 @@ export async function requestAccountDeletion(db: Db, userId: Buffer, ip?: string
     await trx.deleteFrom('hub_sessions').where('sub', '=', sub).execute()
     const apps = (await appsOfUser(trx, userId)).filter((a) => a.deleteUrl)
     for (const app of apps) {
-      await sql`INSERT IGNORE INTO deletion_jobs (user_id, app_id) VALUES (${userId}, ${app.id})`.execute(trx)
+      // the start time comes from this clock, as the cron compares it with its own clock
+      await sql`INSERT IGNORE INTO deletion_jobs (user_id, app_id, next_attempt_at) VALUES (${userId}, ${app.id}, ${now})`.execute(trx)
     }
     await trx.insertInto('audit_log').values({
       event: 'account.deletion_requested', user_id: userId, ip: ip?.slice(0, 45) ?? null,
