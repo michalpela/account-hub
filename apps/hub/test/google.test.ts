@@ -108,7 +108,19 @@ describe('Google login', () => {
     await db.updateTable('users').set({ disabled_at: new Date() }).execute()
     const { response } = await loginThroughGoogle(new Browser(hub))
     expect(response.status).toBe(403)
-    expect(await response.text()).toContain('deleted or blocked')
+    const text = await response.text()
+    expect(text).toContain('deleted or blocked')
+    expect(text).not.toContain('Try again')
+  })
+
+  it('says that an account being deleted can be made again in a few minutes', async () => {
+    await idToken()
+    await db.updateTable('users').set({ disabled_at: new Date(), deletion_requested_at: new Date() }).execute()
+    const { response } = await loginThroughGoogle(new Browser(hub))
+    expect(response.status).toBe(403)
+    const text = await response.text()
+    expect(text).toContain('Your account is being deleted')
+    expect(text).toContain('Try again')
   })
 
   for (const [what, tamper] of [

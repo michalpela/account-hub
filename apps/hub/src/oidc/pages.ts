@@ -48,16 +48,18 @@ export const renderTooManyRequestsPage = (locale: Locale) =>
 <h1>${t('error.tooManyRequestsTitle')}</h1>
 <p>${t('error.tooManyRequests')}</p>`)
 
-export type LoginProblem = 'cancelled' | 'failed' | 'emailNotVerified' | 'accountDisabled'
+export type LoginProblem = 'cancelled' | 'failed' | 'emailNotVerified' | 'accountDisabled' | 'accountDeleting'
 
 /** Shown when a Google login did not work; the user can try again or go back to the project. */
 export function renderLoginProblemPage(locale: Locale, problem: LoginProblem, uid: string, csrf: string): string {
-  const retry = problem === 'cancelled' || problem === 'failed'
+  // while the old account is being deleted, trying again a few minutes later makes a new one
+  const retry = problem === 'cancelled' || problem === 'failed' || problem === 'accountDeleting'
   return render(locale, (t) => t(problem === 'cancelled' ? 'login.cancelledTitle' : 'login.failedTitle'), (t) => html`
 <h1>${t(problem === 'cancelled' ? 'login.cancelledTitle' : 'login.failedTitle')}</h1>
 <p>${t(({
     cancelled: 'login.cancelledText', failed: 'login.failedText',
     emailNotVerified: 'login.emailNotVerifiedText', accountDisabled: 'login.accountDisabledText',
+    accountDeleting: 'login.accountDeletingText',
   } as const)[problem])}</p>
 <div class="actions">
 ${retry ? html`<a class="button" href="/interaction/${uid}">${t('login.retry')}</a>` : null}

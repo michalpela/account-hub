@@ -17,14 +17,20 @@ export const googleCallbackPath = '/auth/google/callback'
 
 type Deps = { db: Db; google: GoogleLogin; issuer: string; cookieKeys: string[]; log: Logger; audit: Audit }
 
-/** Finds the user by Google sub or creates one. Returns undefined for a blocked or deleted account. */
-async function upsertUser(db: Db, profile: GoogleProfile, locale: string): Promise<{ id: string; created: boolean } | undefined> {
+/**
+ * Finds the user by Google sub or creates one. A blocked account is refused: 'deleting' while its deletion
+ * is in progress (a new account can be made when it is done), 'disabled' for any other block.
+ */
+async function upsertUser(
+  db: Db, profile: GoogleProfile, locale: string,
+): Promise<{ id: string; created: boolean } | { refused: 'deleting' | 'disabled' }> {
   const name = profile.name ?? profile.email.split('@')[0] ?? profile.email
   const now = new Date()
-  const existing = await db.selectFrom('users').select(['id', 'disabled_at'])
+  const existing = await db.selectFrom('users').select(['id', 'disabled_at', 'deletion_requested_at'])
     .where('google_sub', '=', profile.sub).executeTakeFirst()
   if (existing) {
-    if (existing.disabled_at) return undefined
+    if (existing.deletion_requested_at) return { refused: 'deleting' }
+    if (existing.disabled_at) return { refused: 'disabled' }
     await db.updateTable('users')
       .set({ email: profile.email, name, given_name: profile.givenName ?? null, picture_url: profile.picture ?? null, last_login_at: now })
       .where('id', '=', existing.id).execute()
@@ -129,8 +135,8 @@ export function googleLogin({ db, google, issuer, cookieKeys, log, audit }: Deps
       const uiLocales = details.params['ui_locales']
       const userLocale = pickLocale(typeof uiLocales === 'string' ? uiLocales : undefined, acceptLanguage, profile.locale)
       const user = await upsertUser(db, profile, userLocale)
-      if (!user) {
-        problem(403, 'accountDisabled')
+      if ('refused' in user) {
+        problem(403, user.refused === 'deleting' ? 'accountDeleting' : 'accountDisabled')
         return
       }
       if (user.created) void audit({ event: 'user.created', userId: user.id, appId, ip: req.ip })

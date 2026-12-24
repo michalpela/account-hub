@@ -20,6 +20,7 @@ export const pl = {
     failedText: 'Nie udało się potwierdzić logowania przez Google. Spróbuj ponownie.',
     emailNotVerifiedText: 'Twoje konto Google nie ma potwierdzonego adresu e-mail, więc nie możemy Cię zalogować.',
     accountDisabledText: 'To konto zostało usunięte albo zablokowane.',
+    accountDeletingText: 'Twoje konto jest właśnie usuwane. Spróbuj zalogować się ponownie za kilka minut, aby założyć nowe konto.',
   },
   logout: {
     title: 'Wylogowanie',

@@ -19,6 +19,7 @@ export const en = {
     failedText: 'We could not confirm your Google login. Please try again.',
     emailNotVerifiedText: 'Your Google account has no verified email address, so we cannot log you in.',
     accountDisabledText: 'This account has been deleted or blocked.',
+    accountDeletingText: 'Your account is being deleted. Try to log in again in a few minutes to create a new account.',
   },
   logout: {
     title: 'Log out',
