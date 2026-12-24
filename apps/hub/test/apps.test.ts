@@ -162,6 +162,12 @@ describe('app command', () => {
     expect(problems(spec({ jwks: { keys: [pub] } }))).toBe('no error')
   })
 
+  it('names the private key HOME_CLIENT_KEY for the home page', () => {
+    const out = run('keygen', 'home')
+    expect(out).toMatch(/^HOME_CLIENT_KEY='\{.+\}'$/m)
+    expect(out).not.toContain('HUB_CLIENT_KEY')
+  })
+
   it('adds and lists an app from a file', async () => {
     const file = join(dir, 'app.json')
     writeFileSync(file, spec())

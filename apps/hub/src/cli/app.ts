@@ -1,7 +1,8 @@
 // npm run app -- <command>. Manages the projects (OIDC clients) of the hub. Run it where the database is.
 //   add <file.json> [--update]   add a project from a file, or change an existing one
 //   list                         show projects, their key ids and number of users
-//   keygen <app-id>              print a new key pair for a project (nothing is saved)
+//   keygen <app-id>              print a new key pair for a project (nothing is saved); the private key line
+//                                is HOME_CLIENT_KEY for the home page and HUB_CLIENT_KEY for any other project
 import { readFileSync } from 'node:fs'
 import { createDb, dbConfigFromEnv, loadEnv } from '@account-hub/db'
 import { generateAppKey, listApps, parseAppSpec, saveApp } from '../apps.ts'
@@ -18,7 +19,9 @@ async function main(args: string[]): Promise<number> {
     }
     const { privateJwk, publicJwk } = await generateAppKey(id)
     console.log('# For the .env file of the project (keep it secret, never commit it):')
-    console.log(`HUB_CLIENT_KEY='${JSON.stringify(privateJwk)}'`)
+    // the home page reads HOME_CLIENT_KEY, so locally it can share one .env with the hub
+    const setting = id === 'home' ? 'HOME_CLIENT_KEY' : 'HUB_CLIENT_KEY'
+    console.log(`${setting}='${JSON.stringify(privateJwk)}'`)
     console.log('')
     console.log('# For "jwks.keys" in the app file given to the hub (public, safe to share):')
     console.log(JSON.stringify(publicJwk))
