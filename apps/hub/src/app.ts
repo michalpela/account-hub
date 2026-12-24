@@ -55,6 +55,12 @@ export function createHubApp({ config, db, google, login, log = createLogger(), 
   // the theme picked on pepelke.com (a cookie for the whole domain) is used on the account pages too
   app.use(themeContext())
 
+  // people who open konto.pepelke.com by hand land on the home page instead of an error
+  app.get('/', (_req, res, next) => {
+    if (config.homeUrl) res.redirect(302, `${config.homeUrl}/`)
+    else next()
+  })
+
   app.get('/health', async (_req, res) => {
     try {
       await sql`SELECT 1`.execute(db)

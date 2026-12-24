@@ -33,6 +33,7 @@ export async function testConfig(): Promise<HubConfig> {
     signingKeys: parseSigningKeys(JSON.stringify({ keys: [await generateSigningKey()] })),
     cookieKeys: [generateCookieKey()],
     google: GOOGLE_CLIENT,
+    homeUrl: 'https://home.test',
   }
 }
 

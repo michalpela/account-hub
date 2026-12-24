@@ -18,11 +18,21 @@ const FILES: Record<string, string> = {
 }
 
 /**
+ * The folder of the running bundle. On the hosting the app is started by the LiteSpeed loader, so
+ * process.argv[1] is the loader, not server.js; the CommonJS bundle still knows its own __dirname.
+ */
+function bundleDir(): string | undefined {
+  // __dirname exists only in the CommonJS bundle, not when the TypeScript sources run as ES modules
+  return typeof __dirname === 'string' ? __dirname : undefined
+}
+
+/**
  * The folder with the brand files: next to the bundled server on the hosting (dist/<app>/assets),
  * or packages/web/assets in the repository (local runs and tests start in the repository root).
  */
 export function findAssetsDir(): string {
   const candidates = [
+    ...(bundleDir() ? [join(bundleDir() ?? '', 'assets')] : []),
     ...(process.argv[1] ? [join(dirname(process.argv[1]), 'assets')] : []),
     join(process.cwd(), 'packages', 'web', 'assets'),
   ]

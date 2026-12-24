@@ -180,4 +180,10 @@ describe('other endpoints', () => {
     const response = await hub.fetch(`${ISSUER}/health`)
     expect(await response.json()).toEqual({ ok: true })
   })
+
+  it('sends people who open the hub root to the home page', async () => {
+    const response = await hub.fetch(`${ISSUER}/`, { redirect: 'manual' })
+    expect(response.status).toBe(302)
+    expect(response.headers.get('location')).toBe('https://home.test/')
+  })
 })

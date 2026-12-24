@@ -32,7 +32,7 @@ The code:
 - `packages/db`, `packages/i18n`, `packages/web` – database, translations (Polish, English), shared page parts.
 
 `npm run build` puts the files for the hosting into `dist/hub` (`server.js`, `migrate.js`, `app.js`, `keys.js`, `cron.js`)
-and `dist/home` (`server.js`), each with a `.env.example`.
+and `dist/home` (`server.js`), each with a `.env.example` and the `assets` folder (logo and icons).
 
 The tests wipe the `account_hub_test` database. The test database name must end with `_test`.
 
