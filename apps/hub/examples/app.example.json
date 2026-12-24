@@ -15,6 +15,6 @@
     ]
   },
   "scopes": ["openid", "profile", "email"],
-  "delete_url": "https://rozliczka.pepelke.com/api/hub/delete-user",
+  "delete_url": "https://rozliczka.pepelke.com/auth/hub/delete-user",
   "listed": true
 }

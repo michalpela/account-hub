@@ -1,0 +1,139 @@
+# Connecting a project to the account hub
+
+How a `pepelke.com` project (for example `rozliczka.pepelke.com`) lets people log in with their
+`pepelke.com` account. The hub (`konto.pepelke.com`) is a standard OpenID Connect provider, so any
+certified OIDC client library works. For Express 5 apps there is `packages/auth-client`.
+
+## What the project gets
+
+After login the project gets an ID token signed by the hub with:
+
+| claim | scope | meaning |
+|---|---|---|
+| `sub` | `openid` | the user's id at the hub (a UUID). The same in every project; it never changes. |
+| `name`, `given_name`, `picture`, `locale` | `profile` | from Google, refreshed at every login |
+| `email`, `email_verified` | `email` | the Google address |
+
+Use `sub` as the key of the local user. Do not use the email address as an id: it can change.
+
+The project keeps its own users, data and session. The hub does not store anything about what the user
+does in a project.
+
+## Steps
+
+### 1. Pick an id
+
+Lowercase letters, digits and `-`, for example `rozliczka`. It is the OIDC `client_id` and is part of
+the privacy policy link (`#app-<id>`).
+
+### 2. Make a key pair (at the hub)
+
+```sh
+node app.js keygen rozliczka     # on the server, in the hub folder
+```
+
+It prints two lines:
+
+- `HUB_CLIENT_KEY='{...}'` – the private key. Put it in the project `.env` only. Never commit it, never
+  send it in chat or email.
+- `{...}` – the public key. It goes into the app file (next step). It is safe to share.
+
+Nothing is saved by `keygen`. If you lose the private key, make a new pair and replace the public key.
+
+### 3. Write the app file
+
+See [`apps/hub/examples/app.example.json`](../apps/hub/examples/app.example.json).
+
+| field | required | meaning |
+|---|---|---|
+| `id` | yes | from step 1 |
+| `name` | yes | shown on the home page and on the hub pages |
+| `description` | no | one line on the home page list, for example `Shared expenses` or `Demo game · 18+` |
+| `url` | yes | the project's start page |
+| `redirect_uris` | yes | `https://<project>/auth/callback` with `auth-client`; exact match, https only |
+| `post_logout_redirect_uris` | no, but needed to come back after logout | where the hub sends the user after logout, usually the start page |
+| `jwks.keys` | yes | the public key(s) from step 2, up to 5. Keep two while a key is replaced. |
+| `scopes` | no | default `openid profile email`; ask only for what the project needs |
+| `delete_url` | no, but needed if the project stores user data | see step 6 |
+| `privacy` | yes if listed | Polish and English text: what the project stores and why (20–3000 characters each) |
+| `listed` | no | default `true`: shown on the home page as an available app |
+
+### 4. Register it (at the hub)
+
+```sh
+node app.js add rozliczka.json            # first time
+node app.js add rozliczka.json --update   # later changes: URLs, keys, privacy text
+node app.js list                          # check: "rozliczka  active"
+```
+
+The privacy text appears at `https://pepelke.com/prywatnosc#app-rozliczka` at once. Link to it from the
+project's own pages.
+
+### 5. Log in from the project
+
+With `auth-client` (Express 5): see [its README](../packages/auth-client/README.md). In short, the project
+needs in its `.env`:
+
+```
+HUB_CLIENT_KEY='{...}'      # from step 2
+AUTH_COOKIE_SECRET=...      # at least 32 random characters
+```
+
+and mounts `auth.router()` and `auth.session()`. The package is not published yet.
+
+With another library, use these settings:
+
+- discovery: `https://konto.pepelke.com/.well-known/openid-configuration`
+- flow: Authorization Code with PKCE (`S256`); `state` and `nonce` are required
+- client authentication: `private_key_jwt` with ES256 (no client secret)
+- ID token signature: ES256, keys at `https://konto.pepelke.com/jwks`
+- logout: send the user to the `end_session_endpoint` with `id_token_hint` and a registered
+  `post_logout_redirect_uri`
+
+### 6. Delete data when the user deletes the account
+
+When a user deletes the account on `pepelke.com`, the hub sends a `POST` to the project's `delete_url`
+(every 5 minutes, from the hub cron):
+
+- body: a JWT, `content-type: application/jwt`
+- header `typ: account-deletion+jwt`, signed with the hub keys (`https://konto.pepelke.com/jwks`)
+- `iss` = `https://konto.pepelke.com`, `aud` = the project id, `sub` = the user to delete, short `exp`,
+  a unique `jti`
+
+The project checks the token, deletes or anonymizes the user's data and answers with any 2xx status.
+Any other answer is retried with growing waits, 10 times in all; after that the hub logs an error and
+the owner gets a cron mail. The account at the hub is removed when every project has confirmed.
+
+With `auth-client` this is `POST /auth/hub/delete-user` and the `onDeleteUser(sub)` callback, so
+`delete_url` is `https://<project>/auth/hub/delete-user`.
+
+### 7. Tell the hub who uses the project (optional)
+
+The home page shows "your apps" from the logins it has seen. A project can also say directly that a user
+has or no longer has an account there:
+
+```
+PUT    https://konto.pepelke.com/api/apps/<id>/members/<sub>
+DELETE https://konto.pepelke.com/api/apps/<id>/members/<sub>
+```
+
+Authorization: `Bearer <JWT>` signed with the project key (ES256), `iss` = `sub` = the project id,
+`aud` = `https://konto.pepelke.com/api`, at most 60 seconds of life, a unique `jti`. With `auth-client`:
+`auth.members.add(sub)` and `auth.members.remove(sub)`.
+
+## Rules for every project
+
+- The private key and cookie secret stay in `.env` on the server; `.env` is never committed.
+- Only `https` URLs; the callback URL must match the registered one exactly.
+- Check `iss`, `aud`, `exp` and `nonce` of the ID token (a certified library or `auth-client` does it).
+- The session cookie belongs to the project's own host (`__Host-` prefix, no `Domain`).
+- Ask for a fresh login (`max_age`) before anything that cannot be undone.
+- Things that apply only to one project (age limits, terms of use, game rules) are handled by the project,
+  not by the hub.
+
+## Replacing a project key
+
+1. `node app.js keygen <id>` and add the new public key next to the old one in `jwks.keys`.
+2. `node app.js add <file> --update`.
+3. Put the new private key in the project `.env` and restart the project.
+4. Remove the old public key from the file and run `--update` again.

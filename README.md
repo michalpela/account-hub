@@ -39,6 +39,7 @@ The tests wipe the `account_hub_test` database. The test database name must end 
 ## Adding a project
 
 A project (an OIDC client) logs in to the hub with its own key pair; the hub keeps only the public key.
+The full guide for project authors: [docs/connecting-a-project.md](docs/connecting-a-project.md).
 
 ```sh
 npm run app -- keygen rozliczka        # prints the private key for the project .env and the public key
