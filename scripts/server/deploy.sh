@@ -99,12 +99,15 @@ deploy() {
   [[ "$(stat -c %s "$stage/bundle.tgz")" -le $MAX_BYTES ]] || fail "bundle is larger than $MAX_BYTES bytes"
 
   # only plain files and folders under hub/ and home/, no "..", no settings files
-  local entry
+  # (lists go through variables: the hosting has no /dev/fd, so no "< <(...)")
+  local entry paths listing count=0
+  paths="$(tar -tzf "$stage/bundle.tgz")" || fail "bundle is not a tar.gz file"
   while IFS= read -r entry; do
     [[ "$entry" =~ ^(BUILD_ID|(hub|home)(/[A-Za-z0-9._-]+)*/?)$ ]] || fail "unexpected path in bundle: $entry"
     [[ ! "$entry" =~ (^|/)\.\.?(/|$) && ! "$entry" =~ (^|/)\.env ]] || fail "unexpected path in bundle: $entry"
-  done < <(tar -tzf "$stage/bundle.tgz")
-  local listing
+    count=$((count + 1))
+  done <<< "$paths"
+  [[ $count -eq $(wc -l <<< "$paths") ]] || fail "could not check the paths in the bundle"
   listing="$(tar -tvzf "$stage/bundle.tgz")"
   if grep -qv '^[-d]' <<< "$listing"; then fail "bundle has links or special files"; fi
   tar -xzf "$stage/bundle.tgz" -C "$stage" --no-same-owner --no-same-permissions
