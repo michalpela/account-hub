@@ -55,6 +55,41 @@ the app stores and why. The privacy policy at `pepelke.com/prywatnosc` shows it 
 `app-<id>`, so a project can link to `https://pepelke.com/prywatnosc#app-rozliczka`. Changing the text with
 `--update` also moves the policy date.
 
+## Deploying
+
+`npm run deploy` builds both apps and sends them to the server over SSH. It runs only from a clean `main`
+that equals `origin/main` and passed CI. On the server `scripts/server/deploy.sh`:
+
+1. checks the bundle (only files under `hub/` and `home/`, no links, no `.env`),
+2. runs the migrations with the new `migrate.js` (nothing is installed if they fail),
+3. replaces the hub files, keeping a copy, restarts the hub and waits until `/health` shows the new build,
+4. does the same for the home page.
+
+If an app does not come up with the new build, its old files are put back. `.env`, `tmp/` and logs in the
+app folders are never touched. `npm run deploy -- rollback` puts back the files from before the last deploy
+(migrations stay, so they must keep working with the previous code).
+
+One-time setup:
+
+1. Make a key for deploys only, for example `ssh-keygen -t ed25519 -f ~/.ssh/pepelke_deploy` (with a passphrase).
+2. On the server, copy `scripts/server/deploy.sh` to `~/bin/pepelke-deploy` (`chmod 700`) and write
+   `~/.config/pepelke-deploy.env` (`chmod 600`):
+   ```sh
+   HUB_DIR=/path/to/hub/app
+   HOME_DIR=/path/to/home/app
+   HUB_NODE=/path/to/nodevenv/.../bin/node     # `which node` in the hub's Node environment
+   HUB_HEALTH=https://konto.pepelke.com/health
+   HOME_HEALTH=https://pepelke.com/health
+   ```
+3. Add the public key to `~/.ssh/authorized_keys` on the server with a forced command, so the key can run
+   nothing but the deploy script:
+   ```
+   command="/path/to/home/bin/pepelke-deploy",restrict ssh-ed25519 AAAA... pepelke-deploy
+   ```
+4. In the local `.env`: `DEPLOY_SSH=user@host`, `DEPLOY_SSH_PORT`, `DEPLOY_SSH_KEY=<path to the private key>`.
+
+The server script is not updated by a deploy; copy it again by hand when it changes.
+
 ## Deleting an account
 
 A user deletes the account in the settings of the home page, after a fresh Google login (at most 10 minutes
