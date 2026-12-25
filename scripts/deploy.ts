@@ -34,7 +34,7 @@ async function checkReadyToDeploy(): Promise<string> {
 
 function ssh(command: 'deploy' | 'rollback', bundle?: string): Promise<number> {
   const target = process.env['DEPLOY_SSH']
-  if (!target) throw new Error('Set DEPLOY_SSH=user@host in .env.')
+  if (!target || /[<>\s]/.test(target)) throw new Error('Set DEPLOY_SSH=user@host in .env.')
   const key = process.env['DEPLOY_SSH_KEY']
   const args = [
     // key only: a passphrase is asked for, a password never
@@ -43,7 +43,11 @@ function ssh(command: 'deploy' | 'rollback', bundle?: string): Promise<number> {
     target, command,
   ]
   const child = spawn('ssh', args, { stdio: [bundle ? 'pipe' : 'ignore', 'inherit', 'inherit'] })
-  if (bundle && child.stdin) createReadStream(bundle).pipe(child.stdin)
+  if (bundle && child.stdin) {
+    // ssh may exit before reading the bundle; its exit code reports why
+    child.stdin.on('error', () => {})
+    createReadStream(bundle).pipe(child.stdin)
+  }
   return new Promise((resolve, reject) => {
     child.on('error', reject)
     child.on('close', (code) => { resolve(code ?? 1) })
