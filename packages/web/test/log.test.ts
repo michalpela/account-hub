@@ -10,6 +10,15 @@ describe('redact', () => {
   it('removes query strings from URLs inside text', () => {
     expect(redact('GET https://konto.test/interaction/x/google?state=abc&code=def failed'))
       .toBe('GET https://konto.test/interaction/x/google?[redacted] failed')
+    expect(redact('see "https://a.test/cb?code=1#top" and https://b.test/x#a?b'))
+      .toBe('see "https://a.test/cb?[redacted]#top" and https://b.test/x#a?b')
+  })
+
+  it('handles long hostile text quickly', () => {
+    const text = 'http://'.repeat(200_000)
+    const started = performance.now()
+    redact(text)
+    expect(performance.now() - started).toBeLessThan(1000)
   })
 
   it('keeps the name, message and stack of errors, without query strings', () => {

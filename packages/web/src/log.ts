@@ -9,7 +9,19 @@ export interface Logger {
 // keys whose values never go to the logs
 const SECRET_KEY = /token|secret|password|passwd|cookie|authorization|assertion|verifier|nonce|state|code|jwt|key|credential|session/i
 
-const stripQuery = (text: string) => text.replace(/(https?:\/\/[^\s?#"']+)\?[^\s#"']*/g, '$1?[redacted]')
+/** Replaces the query string of a URL in one word of text (a run without spaces and quotes). */
+function stripWordQuery(word: string): string {
+  const start = word.search(/https?:\/\//)
+  if (start < 0) return word
+  const query = word.indexOf('?', start)
+  if (query < 0) return word
+  const hash = word.indexOf('#', start)
+  if (hash >= 0 && hash < query) return word
+  return `${word.slice(0, query)}?[redacted]${hash < 0 ? '' : word.slice(hash)}`
+}
+
+// one pass over separate words, so the time grows linearly with the text
+const stripQuery = (text: string) => text.replace(/[^\s"']+/g, stripWordQuery)
 
 /** Removes secrets: values of secret-looking keys, query strings of URLs, and anything too deep or too long. */
 export function redact(value: unknown, depth = 0): unknown {
