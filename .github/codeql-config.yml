@@ -1,0 +1,3 @@
+# Test servers are not deployed, so their findings (e.g. missing rate limiting) do not apply.
+paths-ignore:
+  - '**/test/**'
