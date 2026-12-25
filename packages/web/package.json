@@ -6,6 +6,7 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@account-hub/i18n": "*"
+    "@account-hub/i18n": "*",
+    "express-rate-limit": "8.7.6"
   }
 }

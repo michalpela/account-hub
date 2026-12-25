@@ -16,6 +16,7 @@ let db: Db
 let hub: TestHub
 let server: Server
 let homeFetch: typeof fetch
+let config: ReturnType<typeof homeConfigFromEnv>
 
 const google = () => {
   if (!hub.google) throw new Error('fake Google missing')
@@ -39,7 +40,7 @@ beforeAll(async () => {
     id: 'home', name: 'pepelke.com', url: `${HOME}/`, redirect_uris: [`${HOME}/auth/callback`],
     post_logout_redirect_uris: [`${HOME}/`], jwks: { keys: [publicJwk] }, listed: false,
   })))
-  const config = homeConfigFromEnv({
+  config = homeConfigFromEnv({
     HOME_URL: HOME, ISSUER, DB_NAME: 'account_hub_test', DB_USER: 'hub', DB_PASSWORD: 'hub-local-only',
     HOME_CLIENT_KEY: JSON.stringify(privateJwk), HOME_COOKIE_SECRET: 'home-cookie-secret-home-cookie-secret',
     PRIVACY_CONTROLLER: 'Test Controller', PRIVACY_EMAIL: 'privacy@example.test',
@@ -284,5 +285,24 @@ describe('sessions', () => {
     expect(JSON.stringify(rows)).not.toContain(cookie)
     const user = await db.selectFrom('users').select('id').executeTakeFirstOrThrow()
     expect(uuidFromString(rows[0]?.sub ?? '').equals(user.id)).toBe(true)
+  })
+})
+
+describe('flood limit', () => {
+  it('shows a translated page after too many requests from one address', async () => {
+    const { app } = createHomeApp({ config, db, log: silentLogger, fetch: hub.fetch, floodLimit: 2 })
+    const limited: Server = await new Promise((resolve) => {
+      const s = app.listen(0, '127.0.0.1', () => { resolve(s) })
+    })
+    try {
+      const get = proxyFetch(HOME, (limited.address() as AddressInfo).port)
+      const statuses = []
+      for (let i = 0; i < 2; i++) statuses.push((await get(`${HOME}/health`)).status)
+      const blocked = await get(`${HOME}/`, { headers: { 'accept-language': 'pl' } })
+      expect([...statuses, blocked.status]).toEqual([200, 200, 429])
+      expect(await blocked.text()).toContain('Za dużo prób')
+    } finally {
+      await new Promise((resolve) => { limited.close(resolve) })
+    }
   })
 })

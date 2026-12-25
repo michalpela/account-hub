@@ -106,6 +106,14 @@ export function renderError(locale: Locale): string {
   })
 }
 
+export function renderTooManyRequests(locale: Locale): string {
+  const t = translator(locale)
+  return view({
+    locale, t, title: t('error.tooManyRequestsTitle'), header: header(t, undefined),
+    body: html`<h1>${t('error.tooManyRequestsTitle')}</h1><p>${t('error.tooManyRequests')}</p>`,
+  })
+}
+
 export function renderLoginProblem(locale: Locale, cancelled: boolean): string {
   const t = translator(locale)
   return view({

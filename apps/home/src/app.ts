@@ -2,7 +2,7 @@ import { createAuthClient, sqlStore, type AuthClient } from '@account-hub/auth-c
 import { appsOfUser, AUDIT_RETENTION_DAYS, requestAccountDeletion, uuidFromString, type Db } from '@account-hub/db'
 import { isLocale, pickLocale, type Locale } from '@account-hub/i18n'
 import {
-  BUILD_ID, brandRoutes, checkCsrfToken, createLogger, css, cssPath, csrfToken, sameOriginPost, securityHeaders, themeContext, themeRoute,
+  BUILD_ID, brandRoutes, checkCsrfToken, createLogger, css, cssPath, csrfToken, floodLimit, sameOriginPost, securityHeaders, themeContext, themeRoute,
   type Logger,
 } from '@account-hub/web'
 import express, { type Express, type NextFunction, type Request, type Response } from 'express'
@@ -10,6 +10,7 @@ import { CompiledQuery, sql } from 'kysely'
 import type { HomeConfig } from './config.ts'
 import {
   renderDeleteConfirm, renderDeleted, renderError, renderHome, renderLoginProblem, renderNotFound, renderPrivacy, renderSettings,
+  renderTooManyRequests,
   type AppItem, type PrivacyApp, type Viewer,
 } from './pages.ts'
 
@@ -19,9 +20,10 @@ export const FRESH_LOGIN_SECONDS = 10 * 60
 /** Date of the current privacy policy text; change it with every change of the text. Changes of app texts count by themselves. */
 export const PRIVACY_UPDATED = new Date('2026-12-23T00:00:00Z')
 
-export type HomeDeps = { config: HomeConfig; db: Db; log?: Logger; fetch?: typeof fetch }
+/** floodLimit: requests per IP address per minute (tests set it lower). */
+export type HomeDeps = { config: HomeConfig; db: Db; log?: Logger; fetch?: typeof fetch; floodLimit?: number }
 
-export function createHomeApp({ config, db, log = createLogger(), fetch }: HomeDeps): { app: Express; auth: AuthClient } {
+export function createHomeApp({ config, db, log = createLogger(), fetch, floodLimit: perMinute = 300 }: HomeDeps): { app: Express; auth: AuthClient } {
   const browserLocale = (req: Request): Locale => pickLocale(req.get('accept-language'))
 
   const auth = createAuthClient({
@@ -71,6 +73,7 @@ export function createHomeApp({ config, db, log = createLogger(), fetch }: HomeD
   app.disable('x-powered-by')
   app.set('trust proxy', 1) // one hop: the LiteSpeed proxy on the hosting
   app.use(securityHeaders(config.homeUrl))
+  app.use(floodLimit((req, res) => { res.type('html').send(renderTooManyRequests(browserLocale(req))) }, perMinute))
   app.use(themeContext())
   // the theme button; a theme is not personal data and changes nothing else, so no CSRF token is needed
   app.post('/theme', sameOriginPost(config.homeUrl), express.urlencoded({ extended: false, limit: '1kb' }), themeRoute(config.homeUrl))

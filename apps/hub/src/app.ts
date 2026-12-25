@@ -1,5 +1,5 @@
 import type { Db } from '@account-hub/db'
-import { BUILD_ID, brandRoutes, createLogger, css, cssPath, sameOriginPost, securityHeaders, themeContext, type Logger } from '@account-hub/web'
+import { BUILD_ID, brandRoutes, createLogger, css, cssPath, floodLimit, sameOriginPost, securityHeaders, themeContext, type Logger } from '@account-hub/web'
 import { sql } from 'kysely'
 import express, { type Express, type NextFunction, type Request, type Response } from 'express'
 import { createAudit } from './audit.ts'
@@ -8,7 +8,7 @@ import { createGoogleLogin, type GoogleLogin } from './google.ts'
 import { interactionRoutes, type LoginHandler } from './interactions.ts'
 import { googleCallbackPath, googleLogin } from './login.ts'
 import { membersApi } from './members.ts'
-import { pageLocale, renderErrorPage } from './oidc/pages.ts'
+import { pageLocale, renderErrorPage, renderTooManyRequestsPage } from './oidc/pages.ts'
 import { createProvider } from './oidc/provider.ts'
 import { DEFAULT_LIMITS, rateLimit, type Limits } from './rate-limit.ts'
 
@@ -21,9 +21,11 @@ export type HubDeps = {
   login?: LoginHandler
   log?: Logger
   limits?: Limits
+  /** Requests per IP address per minute, on top of the limits above (tests set it lower). */
+  floodLimit?: number
 }
 
-export function createHubApp({ config, db, google, login, log = createLogger(), limits = DEFAULT_LIMITS }: HubDeps): Express {
+export function createHubApp({ config, db, google, login, log = createLogger(), limits = DEFAULT_LIMITS, floodLimit: perMinute = 300 }: HubDeps): Express {
   const audit = createAudit(db, log)
   const provider = createProvider(config, db)
   provider.on('server_error', (_ctx, error) => { log.error('oidc server error', error) })
@@ -52,6 +54,10 @@ export function createHubApp({ config, db, google, login, log = createLogger(), 
   app.disable('x-powered-by')
   app.set('trust proxy', 1) // one hop: the LiteSpeed proxy on the hosting
   app.use(securityHeaders(config.issuer))
+  app.use(floodLimit((req, res) => {
+    if (req.accepts(['html', 'json']) === 'json' || req.method === 'POST') res.json({ error: 'too_many_requests' })
+    else res.type('html').send(renderTooManyRequestsPage(pageLocale(req.query['ui_locales'], req.get('accept-language'))))
+  }, perMinute))
   // the theme picked on pepelke.com (a cookie for the whole domain) is used on the account pages too
   app.use(themeContext())
 

@@ -4,5 +4,6 @@ export { brandHead, brandRoutes, findAssetsDir, logo, type BrandRoute } from './
 export { currentTheme, themeButton, themeContext, themeRoute, type Theme } from './theme.ts'
 export { css, cssPath } from './style.ts'
 export { BUILD_ID } from './build-id.ts'
+export { floodLimit } from './flood.ts'
 export { AUTOSUBMIT_SCRIPT, checkCsrfToken, csrfToken, sameOriginPost, securityHeaders } from './security.ts'
 export { createLogger, redact, silentLogger, type Fields, type Logger } from './log.ts'
