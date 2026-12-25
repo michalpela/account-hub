@@ -1,5 +1,5 @@
 import type { Db } from '@account-hub/db'
-import { brandRoutes, createLogger, css, cssPath, sameOriginPost, securityHeaders, themeContext, type Logger } from '@account-hub/web'
+import { BUILD_ID, brandRoutes, createLogger, css, cssPath, sameOriginPost, securityHeaders, themeContext, type Logger } from '@account-hub/web'
 import { sql } from 'kysely'
 import express, { type Express, type NextFunction, type Request, type Response } from 'express'
 import { createAudit } from './audit.ts'
@@ -64,7 +64,7 @@ export function createHubApp({ config, db, google, login, log = createLogger(), 
   app.get('/health', async (_req, res) => {
     try {
       await sql`SELECT 1`.execute(db)
-      res.json({ ok: true })
+      res.json({ ok: true, build: BUILD_ID })
     } catch {
       res.status(503).json({ ok: false })
     }

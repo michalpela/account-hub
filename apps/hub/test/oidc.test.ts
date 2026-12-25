@@ -178,7 +178,7 @@ describe('cookies and storage', () => {
 describe('other endpoints', () => {
   it('reports health', async () => {
     const response = await hub.fetch(`${ISSUER}/health`)
-    expect(await response.json()).toEqual({ ok: true })
+    expect(await response.json()).toEqual({ ok: true, build: 'dev' })
   })
 
   it('sends people who open the hub root to the home page', async () => {

@@ -2,7 +2,7 @@ import { createAuthClient, sqlStore, type AuthClient } from '@account-hub/auth-c
 import { appsOfUser, AUDIT_RETENTION_DAYS, requestAccountDeletion, uuidFromString, type Db } from '@account-hub/db'
 import { isLocale, pickLocale, type Locale } from '@account-hub/i18n'
 import {
-  brandRoutes, checkCsrfToken, createLogger, css, cssPath, csrfToken, sameOriginPost, securityHeaders, themeContext, themeRoute,
+  BUILD_ID, brandRoutes, checkCsrfToken, createLogger, css, cssPath, csrfToken, sameOriginPost, securityHeaders, themeContext, themeRoute,
   type Logger,
 } from '@account-hub/web'
 import express, { type Express, type NextFunction, type Request, type Response } from 'express'
@@ -78,7 +78,7 @@ export function createHomeApp({ config, db, log = createLogger(), fetch }: HomeD
   app.get('/health', async (_req, res) => {
     try {
       await sql`SELECT 1`.execute(db)
-      res.json({ ok: true })
+      res.json({ ok: true, build: BUILD_ID })
     } catch {
       res.status(503).json({ ok: false })
     }

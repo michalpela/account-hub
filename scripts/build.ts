@@ -1,4 +1,5 @@
 // npm run build - bundles each app into one file for the hosting (no npm install needed there).
+import { randomBytes } from 'node:crypto'
 import { cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { build } from 'esbuild'
 
@@ -19,6 +20,9 @@ const apps = {
   },
 }
 
+// a random id, shown by /health, so the deploy script can tell that the restarted app runs this build
+const buildId = `${new Date().toISOString().slice(0, 19).replace(/\D/g, '')}-${randomBytes(4).toString('hex')}`
+
 for (const [name, app] of Object.entries(apps)) {
   const out = `dist/${name}`
   rmSync(out, { recursive: true, force: true })
@@ -34,6 +38,7 @@ for (const [name, app] of Object.entries(apps)) {
     minify: false,
     legalComments: 'external',
     logLevel: 'warning',
+    define: { __BUILD_ID__: JSON.stringify(buildId) },
   })
   writeFileSync(`${out}/package.json`, JSON.stringify({ name: `account-hub-${name}`, private: true, main: 'server.js' }, null, 2) + '\n')
   cpSync(app.env, `${out}/.env.example`)
@@ -41,3 +46,5 @@ for (const [name, app] of Object.entries(apps)) {
   cpSync('packages/web/assets', `${out}/assets`, { recursive: true })
   console.log(`built ${out}`)
 }
+writeFileSync('dist/BUILD_ID', `${buildId}\n`)
+console.log(`build ${buildId}`)
