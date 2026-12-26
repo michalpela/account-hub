@@ -43,6 +43,8 @@ export const en = {
     noLogin: 'Apps that need no login',
     open: 'Open',
     newTab: 'opens in a new tab',
+    privacy: 'Privacy',
+    privacyOf: 'Privacy: {{name}}',
     start: 'Start using',
     settings: 'Settings',
     logout: 'Log out',

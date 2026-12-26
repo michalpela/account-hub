@@ -21,12 +21,14 @@ const appList = (t: Translate, apps: AppItem[], action: 'open' | 'start') => htm
 <li><span><strong>${app.name}</strong>${app.description ? html`<span class="muted">${app.description}</span>` : html``}</span>
 <a class="button${action === 'start' ? ' secondary' : ''}" href="${app.url}">${t(action === 'open' ? 'home.open' : 'home.start')}</a></li>`)}</ul>`
 
-// these apps are separate sites, so they open in a new tab and say so (U+FE0E: a plain arrow, not an emoji)
+// these apps are separate sites, so they open in a new tab and say so (U+FE0E: a plain arrow, not an emoji);
+// they may have no link to our privacy policy, so the link is here
 const noLoginSection = (t: Translate, apps: AppItem[]) => (apps.length ? html`<h2>${t('home.noLogin')}</h2>
 <ul class="apps">${apps.map((app) => html`
 <li><span><strong>${app.name}</strong>${app.description ? html`<span class="muted">${app.description}</span>` : html``}</span>
 <div class="new-tab"><a class="button" href="${app.url}" target="_blank" rel="noopener" aria-describedby="new-tab-${app.id}">${t('home.open')} <span class="arrow" aria-hidden="true">↗\uFE0E</span></a>
-<small id="new-tab-${app.id}">${t('home.newTab')}</small></div></li>`)}</ul>` : html``)
+<small id="new-tab-${app.id}">${t('home.newTab')}</small>
+<a class="privacy" href="/prywatnosc#app-${app.id}" aria-label="${t('home.privacyOf', { name: app.name })}">${t('home.privacy')}</a></div></li>`)}</ul>` : html``)
 
 /** noLogin: apps that work without the account; they are in none of the other lists. */
 export type HomeApps = { mine: AppItem[]; available: AppItem[]; noLogin: AppItem[] }

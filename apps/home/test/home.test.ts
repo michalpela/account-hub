@@ -161,6 +161,17 @@ describe('home page', () => {
     expect(page.match(/target="_blank"/g)).toHaveLength(1)
   })
 
+  it('links the apps without login to their part of the privacy policy', async () => {
+    await addListedApp('rozliczka', 'Rozliczka')
+    await addNoLoginApp('pdf', 'PDF <x>')
+    const b = browser()
+    const page = await text(b, `${HOME}/`)
+    expect(page).toContain('<a class="privacy" href="/prywatnosc#app-pdf" aria-label="Prywatność: PDF &lt;x&gt;">Prywatność</a>')
+    expect(page.match(/#app-/g)).toHaveLength(1)
+    expect(await text(b, `${HOME}/prywatnosc`)).toContain('<section id="app-pdf">')
+    expect(await text(browser({ 'accept-language': 'en' }), `${HOME}/`)).toContain('aria-label="Privacy: PDF &lt;x&gt;">Privacy</a>')
+  })
+
   it('leaves out the section when there are no apps without login', async () => {
     await addListedApp('rozliczka', 'Rozliczka')
     expect(await text(browser(), `${HOME}/`)).not.toContain('niewymagające logowania')

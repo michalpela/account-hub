@@ -44,6 +44,8 @@ export const pl = {
     noLogin: 'Aplikacje niewymagające logowania',
     open: 'Otwórz',
     newTab: 'otwiera się w nowej karcie',
+    privacy: 'Prywatność',
+    privacyOf: 'Prywatność: {{name}}',
     start: 'Zacznij korzystać',
     settings: 'Ustawienia',
     logout: 'Wyloguj',

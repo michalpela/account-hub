@@ -150,6 +150,7 @@ form { margin: 0; }
 .new-tab { display: flex; flex-direction: column; align-items: flex-start; gap: .25rem; }
 .new-tab small { color: var(--muted); font-size: .8rem; line-height: 1.3; }
 .new-tab .arrow { margin-left: .35rem; }
+.new-tab .privacy { padding: .25rem 0; color: var(--muted); font-size: .8rem; }
 
 label { display: block; font-weight: 600; margin-bottom: .35rem; }
 label.inline { display: inline; font-weight: 400; }

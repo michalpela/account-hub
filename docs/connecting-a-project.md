@@ -147,6 +147,7 @@ them, so skip steps 2 and 5–7 and write a shorter app file with `"login": fals
 - `privacy` is still required for a listed app. The privacy policy shows it in a separate part for apps
   that do not use the account. Also name the other servers the app loads files from.
 - The home page shows the app in its own section, "Apps that need no login", and opens it in a new tab.
+  The tile links to the app's part of the privacy policy.
 - The hub does not accept logins or members API calls for the app. `node app.js list` shows `no login`
   instead of users and keys.
 
