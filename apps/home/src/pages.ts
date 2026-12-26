@@ -146,8 +146,13 @@ export type PrivacyInfo = { controller: string; email: string; updated: Date; re
 // a blank line in the app text starts a new paragraph
 const paragraphs = (text: string) => text.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean).map((p) => html`<p>${p}</p>`)
 
-const privacySections = (locale: Locale, apps: PrivacyApp[]) => apps.map((app) => html`
-<section id="app-${app.id}"><h3><a href="${app.url}">${app.name}</a></h3>
+// apps without login open in a new tab, as on the home page; the arrow says so to screen readers too
+const privacyAppLink = (t: Translate, app: PrivacyApp) => (app.login
+  ? html`<a href="${app.url}">${app.name}</a>`
+  : html`<a href="${app.url}" target="_blank" rel="noopener">${app.name} <span role="img" aria-label="${t('home.newTab')}" title="${t('home.newTab')}">↗\uFE0E</span></a>`)
+
+const privacySections = (t: Translate, locale: Locale, apps: PrivacyApp[]) => apps.map((app) => html`
+<section id="app-${app.id}"><h3>${privacyAppLink(t, app)}</h3>
 ${paragraphs(app.privacy[locale] ?? app.privacy.en ?? app.privacy.pl ?? '')}</section>`)
 
 export function renderPrivacy(locale: Locale, viewer: Viewer | undefined, info: PrivacyInfo): string {
@@ -179,8 +184,8 @@ export function renderPrivacy(locale: Locale, viewer: Viewer | undefined, info: 
 <h2>${t('privacy.deletionTitle')}</h2>
 <p>${t('privacy.deletion')}</p>
 ${withLogin.length || !noLogin.length ? html`<h2>${t('privacy.appsTitle')}</h2>` : html``}
-${withLogin.length ? html`<p>${t('privacy.apps')}</p>${privacySections(locale, withLogin)}` : html``}
-${noLogin.length ? html`<h2>${t('privacy.noLoginTitle')}</h2><p>${t('privacy.noLogin')}</p>${privacySections(locale, noLogin)}` : html``}
+${withLogin.length ? html`<p>${t('privacy.apps')}</p>${privacySections(t, locale, withLogin)}` : html``}
+${noLogin.length ? html`<h2>${t('privacy.noLoginTitle')}</h2><p>${t('privacy.noLogin')}</p>${privacySections(t, locale, noLogin)}` : html``}
 ${info.apps.length ? html`` : html`<p class="muted">${t('privacy.noApps')}</p>`}
 <h2>${t('privacy.changesTitle')}</h2>
 <p>${t('privacy.changes')}</p>`

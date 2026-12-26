@@ -195,7 +195,7 @@ describe('home page', () => {
     inOrder(polish, '<strong>Łatwe notatki</strong>', '<strong>Szachy</strong>', '<strong>Narzędzia &lt;PDF&gt;</strong>')
     for (const part of ['Polski opis', 'One text', 'Łączenie', 'aria-label="Prywatność: Narzędzia &lt;PDF&gt;"']) expect(polish).toContain(part)
     for (const part of ['English description', 'Merging', 'tools']) expect(polish).not.toContain(part)
-    inOrder(await text(b, `${HOME}/prywatnosc`), '>Łatwe notatki</a></h3>', '>Szachy</a></h3>', '>Narzędzia &lt;PDF&gt;</a></h3>')
+    inOrder(await text(b, `${HOME}/prywatnosc`), '>Łatwe notatki</a></h3>', '>Szachy</a></h3>', '>Narzędzia &lt;PDF&gt; <span')
 
     // the language of the account, also for "your apps" and the list on the account deletion page
     await db.updateTable('users').set({ locale: 'en' }).execute()
@@ -203,7 +203,7 @@ describe('home page', () => {
     const english = await text(b, `${HOME}/`)
     inOrder(english, 'Your apps', '<strong>Notes</strong>', 'Available apps', '<strong>Chess</strong>', '<strong>&lt;PDF&gt; tools</strong>')
     for (const part of ['English description', 'One text', 'Merging']) expect(english).toContain(part)
-    inOrder(await text(b, `${HOME}/privacy`), '>Chess</a></h3>', '>Notes</a></h3>', '>&lt;PDF&gt; tools</a></h3>')
+    inOrder(await text(b, `${HOME}/privacy`), '>Chess</a></h3>', '>Notes</a></h3>', '>&lt;PDF&gt; tools <span')
     expect(await text(b, `${HOME}/settings/delete`)).toContain('<li>Notes</li>')
   })
 
@@ -258,6 +258,15 @@ describe('privacy policy', () => {
     const none = await text(browser(), `${HOME}/prywatnosc`)
     inOrder(none, '<h2>Aplikacje</h2>', 'Na razie nie ma aplikacji.')
     expect(none).not.toContain(noLogin)
+  })
+
+  it('opens only the apps without login in a new tab, and says so', async () => {
+    await addListedApp('rozliczka', 'Rozliczka')
+    await addNoLoginApp('pdf', 'PDF')
+    const page = await text(browser(), `${HOME}/prywatnosc`)
+    expect(page).toContain('<h3><a href="https://pdf.test/" target="_blank" rel="noopener">PDF <span role="img" aria-label="otwiera się w nowej karcie" title="otwiera się w nowej karcie">↗')
+    expect(page).toContain('<h3><a href="https://rozliczka.test/">Rozliczka</a></h3>')
+    expect(page.match(/target="_blank"/g)).toHaveLength(1)
   })
 
   it('is in English at /privacy for English browsers', async () => {
