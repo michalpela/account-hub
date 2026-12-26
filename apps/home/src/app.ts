@@ -1,5 +1,5 @@
 import { createAuthClient, sqlStore, type AuthClient } from '@account-hub/auth-client'
-import { appsOfUser, AUDIT_RETENTION_DAYS, requestAccountDeletion, uuidFromString, type Db } from '@account-hub/db'
+import { appsOfUser, AUDIT_RETENTION_DAYS, localizeApps, requestAccountDeletion, uuidFromString, type Db } from '@account-hub/db'
 import { isLocale, pickLocale, type Locale } from '@account-hub/i18n'
 import {
   BUILD_ID, brandRoutes, checkCsrfToken, createLogger, css, cssPath, csrfToken, floodLimit, sameOriginPost, securityHeaders, themeContext, themeRoute,
@@ -55,19 +55,23 @@ export function createHomeApp({ config, db, log = createLogger(), fetch, floodLi
     return { id, sub: current.sub, name: user.name, firstName, email: user.email, locale: isLocale(user.locale) ? user.locale : pickLocale(user.locale) }
   }
 
-  const appColumns = ['apps.id', 'apps.name', 'apps.description', 'apps.url'] as const
+  const appColumns = ['apps.id', 'apps.name', 'apps.description', 'apps.translations', 'apps.url'] as const
 
-  async function appsFor(userId: Buffer | undefined): Promise<{ mine: AppItem[]; available: AppItem[]; noLogin: AppItem[] }> {
+  async function appsFor(userId: Buffer | undefined, locale: Locale): Promise<{ mine: AppItem[]; available: AppItem[]; noLogin: AppItem[] }> {
     const mine = userId
       ? await db.selectFrom('user_apps').innerJoin('apps', 'apps.id', 'user_apps.app_id').select(appColumns)
-        .where('user_apps.user_id', '=', userId).where('apps.login', '=', 1).where('apps.disabled_at', 'is', null).orderBy('apps.name').execute()
+        .where('user_apps.user_id', '=', userId).where('apps.login', '=', 1).where('apps.disabled_at', 'is', null).execute()
       : []
     const mineIds = mine.map((a) => a.id)
     const listed = db.selectFrom('apps').select(appColumns).where('apps.listed', '=', 1).where('apps.disabled_at', 'is', null)
-      .where('apps.id', '!=', config.clientId).orderBy('apps.name')
+      .where('apps.id', '!=', config.clientId)
     let available = listed.where('apps.login', '=', 1)
     if (mineIds.length) available = available.where('apps.id', 'not in', mineIds)
-    return { mine, available: await available.execute(), noLogin: await listed.where('apps.login', '=', 0).execute() }
+    return {
+      mine: localizeApps(mine, locale),
+      available: localizeApps(await available.execute(), locale),
+      noLogin: localizeApps(await listed.where('apps.login', '=', 0).execute(), locale),
+    }
   }
 
   const app = express()
@@ -97,8 +101,9 @@ export function createHomeApp({ config, db, log = createLogger(), fetch, floodLi
 
   app.get('/', async (req, res) => {
     const viewer = await viewerOf(req)
-    const apps = await appsFor(viewer?.id)
-    res.type('html').send(renderHome(viewer?.locale ?? browserLocale(req), viewer, apps, `${config.homeUrl}/og-image.png`))
+    const locale = viewer?.locale ?? browserLocale(req)
+    const apps = await appsFor(viewer?.id, locale)
+    res.type('html').send(renderHome(locale, viewer, apps, `${config.homeUrl}/og-image.png`))
   })
 
   app.get('/settings', auth.requireLogin(), async (req, res) => {
@@ -158,7 +163,7 @@ export function createHomeApp({ config, db, log = createLogger(), fetch, floodLi
       await auth.startLogin(res, { returnTo: '/settings/delete', maxAge: FRESH_LOGIN_SECONDS, locale: viewer.locale })
       return
     }
-    const apps = (await appsOfUser(db, viewer.id)).map((a) => a.name)
+    const apps = (await appsOfUser(db, viewer.id, viewer.locale)).map((a) => a.name)
     const csrf = csrfToken([config.cookieSecret], 'delete', viewer.sub)
     res.type('html').send(renderDeleteConfirm(viewer.locale, viewer, apps, csrf, req.query['confirm'] === 'missing'))
   })
@@ -192,15 +197,16 @@ export function createHomeApp({ config, db, log = createLogger(), fetch, floodLi
   // /prywatnosc is the address given to Google; /privacy is the same page
   app.get(['/prywatnosc', '/privacy'], async (req, res) => {
     const viewer = await viewerOf(req)
-    const rows = await db.selectFrom('apps').select(['id', 'name', 'url', 'login', 'privacy', 'updated_at'])
-      .where('listed', '=', 1).where('disabled_at', 'is', null).where('id', '!=', config.clientId).orderBy('name').execute()
-    const apps: PrivacyApp[] = rows.map((row) => ({
+    const locale = viewer?.locale ?? browserLocale(req)
+    const rows = await db.selectFrom('apps').select(['id', 'name', 'translations', 'url', 'login', 'privacy', 'updated_at'])
+      .where('listed', '=', 1).where('disabled_at', 'is', null).where('id', '!=', config.clientId).execute()
+    const apps: PrivacyApp[] = localizeApps(rows, locale).map((row) => ({
       id: row.id, name: row.name, url: row.url, login: row.login !== 0,
       privacy: row.privacy ? JSON.parse(row.privacy) as PrivacyApp['privacy'] : {},
     }))
     // the policy changes with every change of an app text, so the date follows the newest app
     const updated = new Date(Math.max(PRIVACY_UPDATED.getTime(), ...rows.map((row) => row.updated_at.getTime())))
-    res.type('html').send(renderPrivacy(viewer?.locale ?? browserLocale(req), viewer, {
+    res.type('html').send(renderPrivacy(locale, viewer, {
       ...config.privacy, updated, retentionDays: AUDIT_RETENTION_DAYS, apps,
     }))
   })

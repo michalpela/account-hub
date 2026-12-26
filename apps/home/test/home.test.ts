@@ -178,6 +178,35 @@ describe('home page', () => {
     expect(await text(await loggedIn(), `${HOME}/`)).not.toContain('niewymagające logowania')
   })
 
+  it('shows app names and descriptions in the page language, sorted by the name in that language', async () => {
+    const add = (id: string, name: object, login: boolean, description: object | string) => saveApp(db, parseAppSpec(JSON.stringify({
+      id, name, description, url: `https://${id}.test/`, login,
+      privacy: { pl: 'Tekst o prywatności aplikacji.', en: 'The privacy text of the app.' },
+      ...(login ? { redirect_uris: [`https://${id}.test/cb`], jwks: { keys: [appKey] } } : {}),
+    })))
+    const appKey = (await generateAppKey('any')).publicJwk
+    await add('notes', { pl: 'Łatwe notatki', en: 'Notes' }, true, { pl: 'Polski opis', en: 'English description' })
+    await add('chess', { pl: 'Szachy', en: 'Chess' }, true, 'One text')
+    await add('pdf', { pl: 'Narzędzia <PDF>', en: '<PDF> tools' }, false, { pl: 'Łączenie', en: 'Merging' })
+    const b = await loggedIn()
+    const user = await db.selectFrom('users').select('id').executeTakeFirstOrThrow()
+
+    const polish = await text(b, `${HOME}/`)
+    inOrder(polish, '<strong>Łatwe notatki</strong>', '<strong>Szachy</strong>', '<strong>Narzędzia &lt;PDF&gt;</strong>')
+    for (const part of ['Polski opis', 'One text', 'Łączenie', 'aria-label="Prywatność: Narzędzia &lt;PDF&gt;"']) expect(polish).toContain(part)
+    for (const part of ['English description', 'Merging', 'tools']) expect(polish).not.toContain(part)
+    inOrder(await text(b, `${HOME}/prywatnosc`), '>Łatwe notatki</a></h3>', '>Szachy</a></h3>', '>Narzędzia &lt;PDF&gt;</a></h3>')
+
+    // the language of the account, also for "your apps" and the list on the account deletion page
+    await db.updateTable('users').set({ locale: 'en' }).execute()
+    await db.insertInto('user_apps').values({ user_id: user.id, app_id: 'notes' }).execute()
+    const english = await text(b, `${HOME}/`)
+    inOrder(english, 'Your apps', '<strong>Notes</strong>', 'Available apps', '<strong>Chess</strong>', '<strong>&lt;PDF&gt; tools</strong>')
+    for (const part of ['English description', 'One text', 'Merging']) expect(english).toContain(part)
+    inOrder(await text(b, `${HOME}/privacy`), '>Chess</a></h3>', '>Notes</a></h3>', '>&lt;PDF&gt; tools</a></h3>')
+    expect(await text(b, `${HOME}/settings/delete`)).toContain('<li>Notes</li>')
+  })
+
   it('uses the language of the browser for visitors and English for unknown languages', async () => {
     expect(await text(browser({ 'accept-language': 'en-GB' }), `${HOME}/`)).toContain('Log in with Google')
     expect(await text(browser({ 'accept-language': 'de' }), `${HOME}/`)).toContain('<html lang="en">')

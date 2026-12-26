@@ -49,8 +49,8 @@ See [`apps/hub/examples/app.example.json`](../apps/hub/examples/app.example.json
 | field | required | meaning |
 |---|---|---|
 | `id` | yes | from step 1 |
-| `name` | yes | shown on the home page and on the hub pages |
-| `description` | no | one line on the home page list, for example `Shared expenses` or `Demo game · 18+` |
+| `name` | yes | shown on the home page and in the privacy policy, at most 100 characters |
+| `description` | no | one line on the home page list, for example `Shared expenses` or `Demo game · 18+`, at most 300 characters |
 | `url` | yes | the project's start page |
 | `login` | no | default `true`. `false` for an [app without login](#apps-without-login) |
 | `redirect_uris` | yes | `https://<project>/auth/callback` with `auth-client`; exact match, https only |
@@ -60,6 +60,13 @@ See [`apps/hub/examples/app.example.json`](../apps/hub/examples/app.example.json
 | `delete_url` | no, but needed if the project stores user data | see step 6 |
 | `privacy` | yes if listed | Polish and English text: what the project stores and why (20–3000 characters each) |
 | `listed` | no | default `true`: shown on the home page as an available app |
+
+`name` and `description` can be one text for every language, or a text for each language (then both are needed):
+
+```json
+"name": "Rozliczka",
+"description": { "pl": "Wspólne wydatki", "en": "Shared expenses" }
+```
 
 ### 4. Register it (at the hub)
 
@@ -132,8 +139,8 @@ them, so skip steps 2 and 5–7 and write a shorter app file with `"login": fals
 ```json
 {
   "id": "pdf",
-  "name": "PDF tools",
-  "description": "Merge, split and convert PDF files",
+  "name": { "pl": "Narzędzia PDF", "en": "PDF tools" },
+  "description": { "pl": "Łączenie, dzielenie i konwersja plików PDF", "en": "Merge, split and convert PDF files" },
   "login": false,
   "url": "https://pdf.pepelke.com/",
   "privacy": {

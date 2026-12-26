@@ -1,4 +1,4 @@
-import { type Db, type App } from '@account-hub/db'
+import { type App, type AppTranslations, type Db } from '@account-hub/db'
 import { exportJWK, generateKeyPair, type JWK } from 'jose'
 import { z } from 'zod'
 
@@ -38,11 +38,18 @@ const SCOPES = ['openid', 'profile', 'email'] as const
 
 const PrivacyText = z.string().trim().min(20, 'is too short; say what the app stores and why').max(3000)
 
+/** One text for every language, or a text for each language. */
+const localized = (max: number) => {
+  const text = z.string().trim().min(1).max(max)
+  return z.union([text, z.object({ pl: text, en: text }).strict()],
+    `must be a text or {"pl": "...", "en": "..."}, 1-${String(max)} characters each`)
+}
+
 /** Fields of every app file. */
 const common = {
   id: z.string().regex(/^[a-z][a-z0-9-]{1,39}$/, 'lower case letters, digits and "-", starting with a letter, 2-40 characters'),
-  name: z.string().trim().min(1).max(100),
-  description: z.string().trim().max(500).optional(),
+  name: localized(100),
+  description: localized(300).optional(),
   /** What the app stores and why, in Polish and English. Shown in the privacy policy. */
   privacy: z.object({ pl: PrivacyText, en: PrivacyText }).strict().optional(),
   url: SafeUrl,
@@ -119,9 +126,15 @@ export function parseAppSpec(text: string): AppSpec {
 }
 
 function row(spec: AppSpec) {
+  const { name, description } = spec
+  const translations: AppTranslations = {
+    ...(typeof name === 'object' ? { name } : {}), ...(typeof description === 'object' ? { description } : {}),
+  }
   return {
-    name: spec.name,
-    description: spec.description ?? null,
+    // the plain columns are always filled in too; the home page takes the language it needs from translations
+    name: typeof name === 'object' ? name.pl : name,
+    description: (typeof description === 'object' ? description.pl : description) ?? null,
+    translations: Object.keys(translations).length ? JSON.stringify(translations) : null,
     privacy: spec.privacy ? JSON.stringify(spec.privacy) : null,
     url: spec.url,
     login: spec.login,

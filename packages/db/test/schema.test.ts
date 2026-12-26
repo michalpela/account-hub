@@ -44,6 +44,7 @@ describe('connection', () => {
 
 describe('migrations', () => {
   it('go down and up again without errors', async () => {
+    expect(await migrateDown(db)).toEqual(['- 0010_app_translations'])
     expect(await migrateDown(db)).toEqual(['- 0009_app_login'])
     expect(await migrateDown(db)).toEqual(['- 0008_user_given_name'])
     expect(await migrateDown(db)).toEqual(['- 0007_session_id_token'])
@@ -53,14 +54,15 @@ describe('migrations', () => {
     expect(await migrateDown(db)).toEqual(['- 0003_members_api'])
     expect(await migrateDown(db)).toEqual(['- 0002_google_logins'])
     expect(await migrateDown(db)).toEqual(['- 0001_initial'])
-    expect(await migrateToLatest(db)).toEqual(['+ 0001_initial', '+ 0002_google_logins', '+ 0003_members_api', '+ 0004_home_sessions', '+ 0005_account_deletion', '+ 0006_app_privacy', '+ 0007_session_id_token', '+ 0008_user_given_name', '+ 0009_app_login'])
+    expect(await migrateToLatest(db)).toEqual(['+ 0001_initial', '+ 0002_google_logins', '+ 0003_members_api', '+ 0004_home_sessions', '+ 0005_account_deletion', '+ 0006_app_privacy', '+ 0007_session_id_token', '+ 0008_user_given_name', '+ 0009_app_login', '+ 0010_app_translations'])
     expect(await migrateToLatest(db)).toEqual([])
   })
 
   it('keep the apps from before the login column as apps with login', async () => {
     await migrateDown(db)
+    await migrateDown(db)
     await db.insertInto('apps').values(app()).execute()
-    expect(await migrateToLatest(db)).toEqual(['+ 0009_app_login'])
+    expect(await migrateToLatest(db)).toEqual(['+ 0009_app_login', '+ 0010_app_translations'])
     expect((await db.selectFrom('apps').select('login').executeTakeFirstOrThrow()).login).toBe(1)
   })
 })
@@ -114,6 +116,10 @@ describe('apps', () => {
     for (const redirect_uris of ['nie json', '"https://a"', '{"a":1}']) {
       await expect(db.insertInto('apps').values(app({ redirect_uris })).execute()).rejects.toThrow()
     }
+  })
+
+  it('rejects translations that are not a JSON object', async () => {
+    await expect(db.insertInto('apps').values(app({ translations: '[]' })).execute()).rejects.toThrow()
   })
 
   it('rejects jwks that is not a JSON object', async () => {

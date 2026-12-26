@@ -27,6 +27,8 @@ export interface AppsTable {
   id: string
   name: string
   description: string | null
+  /** JSON: the name and description per language, e.g. {"name": {"pl": "...", "en": "..."}}; read it with localizeApps */
+  translations: ColumnType<Json | null, Json | null | undefined, Json | null>
   /** JSON: what the app stores, one text per language, e.g. {"pl": "...", "en": "..."} */
   privacy: ColumnType<Json | null, Json | null | undefined, Json | null>
   url: string

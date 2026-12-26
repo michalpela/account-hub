@@ -1,20 +1,21 @@
 import { sql } from 'kysely'
+import { localizeApps } from './app-text.ts'
 import type { Db } from './db.ts'
 import { uuidToString } from './uuid.ts'
 
 /** How long audit log entries (with IP addresses) are kept; also stated in the privacy policy. */
 export const AUDIT_RETENTION_DAYS = 90
 
-/** Projects that may keep data of the user: those the user logged in to or is a member of. */
-export async function appsOfUser(db: Db, userId: Buffer): Promise<{ id: string; name: string; deleteUrl: string | null }[]> {
+/** Projects that may keep data of the user: those the user logged in to or is a member of. Names are in the given language. */
+export async function appsOfUser(db: Db, userId: Buffer, locale = 'en'): Promise<{ id: string; name: string; deleteUrl: string | null }[]> {
   const rows = await db.selectFrom('apps')
-    .select(['apps.id', 'apps.name', 'apps.delete_url'])
+    .select(['apps.id', 'apps.name', 'apps.translations', 'apps.delete_url'])
     .where((eb) => eb.or([
       eb('apps.id', 'in', eb.selectFrom('user_apps').select('app_id').where('user_id', '=', userId)),
       eb('apps.id', 'in', eb.selectFrom('app_logins').select('app_id').where('user_id', '=', userId)),
     ]))
-    .orderBy('apps.name').execute()
-  return rows.map((r) => ({ id: r.id, name: r.name, deleteUrl: r.delete_url }))
+    .execute()
+  return localizeApps(rows, locale).map((r) => ({ id: r.id, name: r.name, deleteUrl: r.delete_url }))
 }
 
 /** Removes the hub sessions, grants and codes of a user (oidc-provider keeps accountId in the payload). */

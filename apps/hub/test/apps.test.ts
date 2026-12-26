@@ -84,6 +84,16 @@ describe('app file', () => {
     expect(problems(spec({ privacy: undefined, listed: false }))).toBe('no error')
   })
 
+  it('takes the name and description as one text or in both languages', () => {
+    const both = { pl: 'Narzędzia', en: 'Tools' }
+    expect(parseAppSpec(spec({ name: both, description: both }))).toMatchObject({ name: both, description: both })
+    expect(parseAppSpec(noLoginSpec({ name: both, description: 'One text' }))).toMatchObject({ name: both, description: 'One text' })
+    for (const bad of [{ pl: 'Tylko polski' }, { pl: 'x', en: '' }, { ...both, de: 'x' }, '', 5, 'x'.repeat(301), { pl: 'x', en: 'x'.repeat(301) }]) {
+      expect(problems(spec({ name: bad })), JSON.stringify(bad)).toContain('- name')
+      expect(problems(spec({ description: bad })), JSON.stringify(bad)).toContain('- description')
+    }
+  })
+
   it('refuses a private key', async () => {
     const { privateJwk } = await generateAppKey('rozliczka')
     expect(problems(spec({ jwks: { keys: [privateJwk] } }))).toContain('PRIVATE key')
@@ -165,6 +175,21 @@ describe('saving apps', () => {
     expect(await saveApp(db, parseAppSpec(spec({ jwks: { keys: [publicJwk, next] }, disabled: true })), { update: true })).toBe('updated')
     const [summary] = await listApps(db)
     expect(summary).toMatchObject({ id: 'rozliczka', disabled: true, keys: [publicJwk['kid'], next.kid], users: 0 })
+  })
+
+  it('saves the translations, and removes them when the file has plain texts again', async () => {
+    const saved = async () => {
+      const row = await db.selectFrom('apps').select(['name', 'description', 'translations']).executeTakeFirstOrThrow()
+      return { ...row, translations: row.translations ? JSON.parse(row.translations) as unknown : null }
+    }
+    const name = { pl: 'Rozliczka', en: 'Settle up' }
+    await saveApp(db, parseAppSpec(spec({ name, description: 'x'.repeat(300) })))
+    expect(await saved()).toEqual({ name: 'Rozliczka', description: 'x'.repeat(300), translations: { name } })
+    const description = { pl: 'Wspólne wydatki', en: 'Shared expenses' }
+    await saveApp(db, parseAppSpec(spec({ description })), { update: true })
+    expect(await saved()).toEqual({ name: 'Rozliczka', description: 'Wspólne wydatki', translations: { description } })
+    await saveApp(db, parseAppSpec(spec()), { update: true })
+    expect(await saved()).toEqual({ name: 'Rozliczka', description: null, translations: null })
   })
 
   it('counts the users of each app', async () => {
