@@ -178,6 +178,13 @@ describe('members API', () => {
     expect((await call('PUT', 'slots', userId, await apiToken(slots))).status).toBe(401)
   })
 
+  it('refuses an app without login', async () => {
+    await loginTo(slots)
+    await db.updateTable('apps').set({ login: false }).where('id', '=', 'slots').execute()
+    expect((await call('PUT', 'slots', userId, await apiToken(slots))).status).toBe(401)
+    expect(await members()).toEqual([])
+  })
+
   it('answers 404 for an unknown or blocked user and a bad id', async () => {
     await loginTo(slots)
     expect((await call('PUT', 'slots', '0190f0a0-0000-7000-8000-00000000dead', await apiToken(slots))).status).toBe(404)

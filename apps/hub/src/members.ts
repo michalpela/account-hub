@@ -38,7 +38,8 @@ async function authenticate(db: Db, issuer: string, req: Request, appId: string)
   }
   if (claimed !== appId) throw new ApiError(403, 'wrong_app')
 
-  const app = await db.selectFrom('apps').select(['jwks', 'disabled_at']).where('id', '=', appId).executeTakeFirst()
+  const app = await db.selectFrom('apps').select(['jwks', 'disabled_at'])
+    .where('id', '=', appId).where('login', '=', 1).executeTakeFirst()
   if (!app || app.disabled_at) throw new ApiError(401, 'invalid_token')
   let payload
   try {

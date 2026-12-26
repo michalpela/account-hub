@@ -44,6 +44,7 @@ describe('connection', () => {
 
 describe('migrations', () => {
   it('go down and up again without errors', async () => {
+    expect(await migrateDown(db)).toEqual(['- 0009_app_login'])
     expect(await migrateDown(db)).toEqual(['- 0008_user_given_name'])
     expect(await migrateDown(db)).toEqual(['- 0007_session_id_token'])
     expect(await migrateDown(db)).toEqual(['- 0006_app_privacy'])
@@ -52,8 +53,15 @@ describe('migrations', () => {
     expect(await migrateDown(db)).toEqual(['- 0003_members_api'])
     expect(await migrateDown(db)).toEqual(['- 0002_google_logins'])
     expect(await migrateDown(db)).toEqual(['- 0001_initial'])
-    expect(await migrateToLatest(db)).toEqual(['+ 0001_initial', '+ 0002_google_logins', '+ 0003_members_api', '+ 0004_home_sessions', '+ 0005_account_deletion', '+ 0006_app_privacy', '+ 0007_session_id_token', '+ 0008_user_given_name'])
+    expect(await migrateToLatest(db)).toEqual(['+ 0001_initial', '+ 0002_google_logins', '+ 0003_members_api', '+ 0004_home_sessions', '+ 0005_account_deletion', '+ 0006_app_privacy', '+ 0007_session_id_token', '+ 0008_user_given_name', '+ 0009_app_login'])
     expect(await migrateToLatest(db)).toEqual([])
+  })
+
+  it('keep the apps from before the login column as apps with login', async () => {
+    await migrateDown(db)
+    await db.insertInto('apps').values(app()).execute()
+    expect(await migrateToLatest(db)).toEqual(['+ 0009_app_login'])
+    expect((await db.selectFrom('apps').select('login').executeTakeFirstOrThrow()).login).toBe(1)
   })
 })
 
@@ -93,6 +101,7 @@ describe('apps', () => {
     expect(JSON.parse(row.post_logout_redirect_uris)).toEqual([])
     expect(row.scopes).toBe('openid profile')
     expect(row.listed).toBe(1)
+    expect(row.login).toBe(1)
   })
 
   it('rejects an invalid app id', async () => {

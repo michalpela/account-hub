@@ -18,7 +18,7 @@ import {
 export const FRESH_LOGIN_SECONDS = 10 * 60
 
 /** Date of the current privacy policy text; change it with every change of the text. Changes of app texts count by themselves. */
-export const PRIVACY_UPDATED = new Date('2026-12-23T00:00:00Z')
+export const PRIVACY_UPDATED = new Date('2026-12-26T00:00:00Z')
 
 /** floodLimit: requests per IP address per minute (tests set it lower). */
 export type HomeDeps = { config: HomeConfig; db: Db; log?: Logger; fetch?: typeof fetch; floodLimit?: number }
@@ -57,16 +57,17 @@ export function createHomeApp({ config, db, log = createLogger(), fetch, floodLi
 
   const appColumns = ['apps.id', 'apps.name', 'apps.description', 'apps.url'] as const
 
-  async function appsFor(userId: Buffer | undefined): Promise<{ mine: AppItem[]; available: AppItem[] }> {
+  async function appsFor(userId: Buffer | undefined): Promise<{ mine: AppItem[]; available: AppItem[]; noLogin: AppItem[] }> {
     const mine = userId
       ? await db.selectFrom('user_apps').innerJoin('apps', 'apps.id', 'user_apps.app_id').select(appColumns)
-        .where('user_apps.user_id', '=', userId).where('apps.disabled_at', 'is', null).orderBy('apps.name').execute()
+        .where('user_apps.user_id', '=', userId).where('apps.login', '=', 1).where('apps.disabled_at', 'is', null).orderBy('apps.name').execute()
       : []
     const mineIds = mine.map((a) => a.id)
-    let query = db.selectFrom('apps').select(appColumns).where('apps.listed', '=', 1).where('apps.disabled_at', 'is', null)
+    const listed = db.selectFrom('apps').select(appColumns).where('apps.listed', '=', 1).where('apps.disabled_at', 'is', null)
       .where('apps.id', '!=', config.clientId).orderBy('apps.name')
-    if (mineIds.length) query = query.where('apps.id', 'not in', mineIds)
-    return { mine, available: await query.execute() }
+    let available = listed.where('apps.login', '=', 1)
+    if (mineIds.length) available = available.where('apps.id', 'not in', mineIds)
+    return { mine, available: await available.execute(), noLogin: await listed.where('apps.login', '=', 0).execute() }
   }
 
   const app = express()
@@ -96,8 +97,8 @@ export function createHomeApp({ config, db, log = createLogger(), fetch, floodLi
 
   app.get('/', async (req, res) => {
     const viewer = await viewerOf(req)
-    const { mine, available } = await appsFor(viewer?.id)
-    res.type('html').send(renderHome(viewer?.locale ?? browserLocale(req), viewer, mine, available, `${config.homeUrl}/og-image.png`))
+    const apps = await appsFor(viewer?.id)
+    res.type('html').send(renderHome(viewer?.locale ?? browserLocale(req), viewer, apps, `${config.homeUrl}/og-image.png`))
   })
 
   app.get('/settings', auth.requireLogin(), async (req, res) => {
@@ -191,10 +192,10 @@ export function createHomeApp({ config, db, log = createLogger(), fetch, floodLi
   // /prywatnosc is the address given to Google; /privacy is the same page
   app.get(['/prywatnosc', '/privacy'], async (req, res) => {
     const viewer = await viewerOf(req)
-    const rows = await db.selectFrom('apps').select(['id', 'name', 'url', 'privacy', 'updated_at'])
+    const rows = await db.selectFrom('apps').select(['id', 'name', 'url', 'login', 'privacy', 'updated_at'])
       .where('listed', '=', 1).where('disabled_at', 'is', null).where('id', '!=', config.clientId).orderBy('name').execute()
     const apps: PrivacyApp[] = rows.map((row) => ({
-      id: row.id, name: row.name, url: row.url,
+      id: row.id, name: row.name, url: row.url, login: row.login !== 0,
       privacy: row.privacy ? JSON.parse(row.privacy) as PrivacyApp['privacy'] : {},
     }))
     // the policy changes with every change of an app text, so the date follows the newest app

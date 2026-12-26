@@ -1,6 +1,6 @@
 // npm run app -- <command>. Manages the projects (OIDC clients) of the hub. Run it where the database is.
 //   add <file.json> [--update]   add a project from a file, or change an existing one
-//   list                         show projects, their key ids and number of users
+//   list                         show projects, their key ids and number of users ("no login" for apps without login)
 //   keygen <app-id>              print a new key pair for a project (nothing is saved); the private key line
 //                                is HOME_CLIENT_KEY for the home page and HUB_CLIENT_KEY for any other project
 import { readFileSync } from 'node:fs'
@@ -36,7 +36,10 @@ async function main(args: string[]): Promise<number> {
   try {
     if (command === 'list') {
       for (const app of await listApps(db)) {
-        console.log(`${app.id}\t${app.disabled ? 'DISABLED' : 'active'}\t${String(app.users)} users\t${app.url}\tkeys: ${app.keys.join(', ')}`)
+        const state = `${app.id}\t${app.disabled ? 'DISABLED' : 'active'}`
+        console.log(app.login
+          ? `${state}\t${String(app.users)} users\t${app.url}\tkeys: ${app.keys.join(', ')}`
+          : `${state}\tno login\t${app.url}`)
       }
       return 0
     }

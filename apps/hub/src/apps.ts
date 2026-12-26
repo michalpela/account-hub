@@ -38,13 +38,27 @@ const SCOPES = ['openid', 'profile', 'email'] as const
 
 const PrivacyText = z.string().trim().min(20, 'is too short; say what the app stores and why').max(3000)
 
-export const AppSpec = z.object({
+/** Fields of every app file. */
+const common = {
   id: z.string().regex(/^[a-z][a-z0-9-]{1,39}$/, 'lower case letters, digits and "-", starting with a letter, 2-40 characters'),
   name: z.string().trim().min(1).max(100),
   description: z.string().trim().max(500).optional(),
   /** What the app stores and why, in Polish and English. Shown in the privacy policy. */
   privacy: z.object({ pl: PrivacyText, en: PrivacyText }).strict().optional(),
   url: SafeUrl,
+  listed: z.boolean().default(true),
+  disabled: z.boolean().default(false),
+}
+
+const hasPrivacy = (spec: { listed: boolean; privacy?: unknown }) => !spec.listed || spec.privacy !== undefined
+const PRIVACY_MISSING = {
+  path: ['privacy'], error: 'is required for a listed app: {"pl": "...", "en": "..."} saying what the app stores and why',
+}
+
+/** An app that logs its users in with the hub (an OIDC client). */
+const LoginAppSpec = z.object({
+  ...common,
+  login: z.literal(true, 'must be true or false').default(true),
   redirect_uris: z.array(SafeUrl).min(1).max(10),
   post_logout_redirect_uris: z.array(SafeUrl).max(10).default([]),
   jwks: z.object({ keys: z.array(z.unknown()).min(1).max(5) }).strict().transform((jwks, ctx) => {
@@ -70,13 +84,22 @@ export const AppSpec = z.object({
   scopes: z.array(z.enum(SCOPES)).refine((s) => s.includes('openid'), 'must include openid')
     .refine((s) => new Set(s).size === s.length, 'has duplicates').default(['openid', 'profile', 'email']),
   delete_url: SafeUrl.optional(),
-  listed: z.boolean().default(true),
-  disabled: z.boolean().default(false),
-}).strict().refine((spec) => !spec.listed || spec.privacy, {
-  path: ['privacy'], error: 'is required for a listed app: {"pl": "...", "en": "..."} saying what the app stores and why',
-})
+}).strict().refine(hasPrivacy, PRIVACY_MISSING)
 
-export type AppSpec = z.output<typeof AppSpec>
+const NotWithoutLogin = z.never('is not allowed with "login": false').optional()
+
+/** An app that works without an account: the hub only lists it, so nothing about the login may be set. */
+const NoLoginAppSpec = z.object({
+  ...common,
+  login: z.literal(false),
+  redirect_uris: NotWithoutLogin,
+  post_logout_redirect_uris: NotWithoutLogin,
+  jwks: NotWithoutLogin,
+  scopes: NotWithoutLogin,
+  delete_url: NotWithoutLogin,
+}).strict().refine(hasPrivacy, PRIVACY_MISSING)
+
+export type AppSpec = z.output<typeof LoginAppSpec> | z.output<typeof NoLoginAppSpec>
 
 /** Reads and checks an app file. Throws an error that lists every problem. */
 export function parseAppSpec(text: string): AppSpec {
@@ -86,7 +109,8 @@ export function parseAppSpec(text: string): AppSpec {
   } catch {
     throw new Error('The app file is not valid JSON')
   }
-  const result = AppSpec.safeParse(json)
+  const withoutLogin = typeof json === 'object' && json !== null && 'login' in json && json.login === false
+  const result = (withoutLogin ? NoLoginAppSpec : LoginAppSpec).safeParse(json)
   if (!result.success) {
     const lines = result.error.issues.map((i) => `- ${i.path.join('.') || '(file)'}: ${i.message}`)
     throw new Error(`The app file has problems:\n${lines.join('\n')}`)
@@ -100,10 +124,12 @@ function row(spec: AppSpec) {
     description: spec.description ?? null,
     privacy: spec.privacy ? JSON.stringify(spec.privacy) : null,
     url: spec.url,
-    redirect_uris: JSON.stringify(spec.redirect_uris),
-    post_logout_redirect_uris: JSON.stringify(spec.post_logout_redirect_uris),
-    jwks: JSON.stringify(spec.jwks),
-    scopes: spec.scopes.join(' '),
+    login: spec.login,
+    // an app without login has no addresses, keys or scopes
+    redirect_uris: JSON.stringify(spec.redirect_uris ?? []),
+    post_logout_redirect_uris: JSON.stringify(spec.post_logout_redirect_uris ?? []),
+    jwks: JSON.stringify(spec.jwks ?? { keys: [] }),
+    scopes: (spec.scopes ?? []).join(' '),
     delete_url: spec.delete_url ?? null,
     listed: spec.listed,
   }
@@ -111,19 +137,32 @@ function row(spec: AppSpec) {
 
 /** Adds an app, or with `update` replaces the settings of an existing one. Returns what happened. */
 export async function saveApp(db: Db, spec: AppSpec, { update = false } = {}): Promise<'added' | 'updated'> {
-  const existing = await db.selectFrom('apps').select(['id', 'disabled_at']).where('id', '=', spec.id).executeTakeFirst()
-  if (existing && !update) throw new Error(`App "${spec.id}" already exists; use --update to change it`)
-  if (!existing && update) throw new Error(`App "${spec.id}" does not exist; leave out --update to add it`)
-  const disabledAt = spec.disabled ? (existing?.disabled_at ?? new Date()) : null
-  if (existing) {
-    await db.updateTable('apps').set({ ...row(spec), disabled_at: disabledAt }).where('id', '=', spec.id).execute()
-    return 'updated'
-  }
-  await db.insertInto('apps').values({ id: spec.id, ...row(spec), disabled_at: disabledAt }).execute()
-  return 'added'
+  return db.transaction().execute(async (trx) => {
+    // the lock keeps new users of the app out until the change is saved
+    const existing = await trx.selectFrom('apps').select(['id', 'login', 'disabled_at']).where('id', '=', spec.id).forUpdate().executeTakeFirst()
+    if (existing && !update) throw new Error(`App "${spec.id}" already exists; use --update to change it`)
+    if (!existing && update) throw new Error(`App "${spec.id}" does not exist; leave out --update to add it`)
+    if (existing?.login && !spec.login && await hasUsers(trx, spec.id)) {
+      throw new Error(`App "${spec.id}" already has users, so "login" cannot be changed to false`)
+    }
+    const disabledAt = spec.disabled ? (existing?.disabled_at ?? new Date()) : null
+    if (existing) {
+      await trx.updateTable('apps').set({ ...row(spec), disabled_at: disabledAt }).where('id', '=', spec.id).execute()
+      return 'updated'
+    }
+    await trx.insertInto('apps').values({ id: spec.id, ...row(spec), disabled_at: disabledAt }).execute()
+    return 'added'
+  })
 }
 
-export type AppSummary = { id: string; name: string; url: string; users: number; keys: string[]; disabled: boolean }
+/** Members, and also users who only logged in: the app may keep data of both. */
+async function hasUsers(db: Db, appId: string): Promise<boolean> {
+  const member = await db.selectFrom('user_apps').select('app_id').where('app_id', '=', appId).limit(1).executeTakeFirst()
+  const login = await db.selectFrom('app_logins').select('app_id').where('app_id', '=', appId).limit(1).executeTakeFirst()
+  return member !== undefined || login !== undefined
+}
+
+export type AppSummary = { id: string; name: string; url: string; login: boolean; users: number; keys: string[]; disabled: boolean }
 
 export async function listApps(db: Db): Promise<AppSummary[]> {
   const apps: App[] = await db.selectFrom('apps').selectAll().orderBy('id').execute()
@@ -133,6 +172,7 @@ export async function listApps(db: Db): Promise<AppSummary[]> {
     id: app.id,
     name: app.name,
     url: app.url,
+    login: app.login !== 0,
     users: users.get(app.id) ?? 0,
     keys: (JSON.parse(app.jwks) as { keys: { kid: string }[] }).keys.map((k) => k.kid),
     disabled: app.disabled_at !== null,

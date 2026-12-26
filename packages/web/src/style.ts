@@ -146,6 +146,10 @@ form { margin: 0; }
 .apps li > span { flex: 1 1 12rem; min-width: 0; }
 .apps strong { display: block; overflow-wrap: anywhere; }
 .apps .button { flex: 0 0 auto; }
+/* a button that opens a new tab, with a short note under it */
+.new-tab { display: flex; flex-direction: column; align-items: flex-start; gap: .25rem; }
+.new-tab small { color: var(--muted); font-size: .8rem; line-height: 1.3; }
+.new-tab .arrow { margin-left: .35rem; }
 
 label { display: block; font-weight: 600; margin-bottom: .35rem; }
 label.inline { display: inline; font-weight: 400; }

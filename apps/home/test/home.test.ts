@@ -32,6 +32,18 @@ async function addListedApp(id: string, name: string, listed = true) {
   })))
 }
 
+const addNoLoginApp = (id: string, name: string, listed = true) => saveApp(db, parseAppSpec(JSON.stringify({
+  id, name, description: `${name} description`, url: `https://${id}.test/`, login: false, listed,
+  privacy: { pl: `${name} działa w przeglądarce.`, en: `${name} works in the browser.` },
+})))
+
+/** The order of the given texts in a page; each must be there exactly once. */
+const inOrder = (page: string, ...texts: string[]) => {
+  for (const part of texts) expect(page.split(part), part).toHaveLength(2)
+  const found = texts.map((part) => page.indexOf(part))
+  expect(found).toEqual([...found].sort((a, b) => a - b))
+}
+
 beforeAll(async () => {
   db = await freshDb()
   hub = await startHub(db)
@@ -115,6 +127,46 @@ describe('home page', () => {
     expect(available).not.toContain('Slots')
   })
 
+  it('shows visitors the apps without login between the login button and the available apps', async () => {
+    await addListedApp('rozliczka', 'Rozliczka')
+    await addNoLoginApp('pdf', 'PDF')
+    await addNoLoginApp('secret', 'Secret', false)
+    const page = await text(browser(), `${HOME}/`)
+    inOrder(page, 'Zaloguj się przez Google', '<h2>Aplikacje niewymagające logowania</h2>', '<strong>PDF</strong>', '<h2>Dostępne aplikacje</h2>', '<strong>Rozliczka</strong>')
+    expect(page).not.toContain('Secret')
+    const english = await text(browser({ 'accept-language': 'en' }), `${HOME}/`)
+    inOrder(english, 'Log in with Google', '<h2>Apps that need no login</h2>', '<h2>Available apps</h2>')
+    expect(english).toContain('>opens in a new tab</small>')
+  })
+
+  it('shows logged in users the apps without login below the other apps', async () => {
+    await addListedApp('rozliczka', 'Rozliczka')
+    await addListedApp('slots', 'Slots')
+    await addNoLoginApp('pdf', 'PDF')
+    const b = await loggedIn()
+    const user = await db.selectFrom('users').select('id').executeTakeFirstOrThrow()
+    // a member row of an app without login should not exist; it must not show the app twice
+    await db.insertInto('user_apps').values([{ user_id: user.id, app_id: 'slots' }, { user_id: user.id, app_id: 'pdf' }]).execute()
+    inOrder(await text(b, `${HOME}/`), '<h2>Twoje aplikacje</h2>', '<strong>Slots</strong>', '<h2>Dostępne aplikacje</h2>', '<strong>Rozliczka</strong>',
+      '<h2>Aplikacje niewymagające logowania</h2>', '<strong>PDF</strong>')
+  })
+
+  it('opens only the apps without login in a new tab, and says so', async () => {
+    await addListedApp('rozliczka', 'Rozliczka')
+    await addNoLoginApp('pdf', 'PDF')
+    const page = await text(browser(), `${HOME}/`)
+    expect(page).toContain('<a class="button" href="https://pdf.test/" target="_blank" rel="noopener" aria-describedby="new-tab-pdf">Otwórz <span class="arrow" aria-hidden="true">↗')
+    expect(page).toContain('<small id="new-tab-pdf">otwiera się w nowej karcie</small>')
+    expect(page).toContain('<a class="button secondary" href="https://rozliczka.test/">Zacznij korzystać</a>')
+    expect(page.match(/target="_blank"/g)).toHaveLength(1)
+  })
+
+  it('leaves out the section when there are no apps without login', async () => {
+    await addListedApp('rozliczka', 'Rozliczka')
+    expect(await text(browser(), `${HOME}/`)).not.toContain('niewymagające logowania')
+    expect(await text(await loggedIn(), `${HOME}/`)).not.toContain('niewymagające logowania')
+  })
+
   it('uses the language of the browser for visitors and English for unknown languages', async () => {
     expect(await text(browser({ 'accept-language': 'en-GB' }), `${HOME}/`)).toContain('Log in with Google')
     expect(await text(browser({ 'accept-language': 'de' }), `${HOME}/`)).toContain('<html lang="en">')
@@ -143,7 +195,7 @@ describe('privacy policy', () => {
     expect(page).toContain('Administratorem Twoich danych osobowych jest Test Controller.')
     expect(page).toContain('<a href="mailto:privacy@example.test">privacy@example.test</a>')
     expect(page).toContain('Dziennik zdarzeń: 90 dni.')
-    expect(page).toContain('23 grudnia 2026')
+    expect(page).toContain('26 grudnia 2026')
     expect(page).toContain('<section id="app-rozliczka"><h3><a href="https://rozliczka.test/">Rozliczka</a></h3>')
     expect(page).toContain('<p>Rozliczka przechowuje wpisy testowe.</p>')
     expect(page).toContain('<p>Drugi akapit.</p>')
@@ -152,10 +204,26 @@ describe('privacy policy', () => {
     }
   })
 
+  it('describes the apps without login in their own part', async () => {
+    const accountApps = 'Z konta pepelke.com korzystają poniższe aplikacje.'
+    const noLogin = 'Te aplikacje nie korzystają z konta pepelke.com.'
+    await addNoLoginApp('pdf', 'PDF')
+    const only = await text(browser(), `${HOME}/prywatnosc`)
+    inOrder(only, '<h2>Aplikacje niewymagające logowania</h2>', noLogin, '<section id="app-pdf">', '<p>PDF działa w przeglądarce.</p>')
+    expect(only).not.toContain(accountApps)
+    expect(only).not.toContain('Na razie nie ma aplikacji.')
+    await addListedApp('rozliczka', 'Rozliczka')
+    inOrder(await text(browser(), `${HOME}/prywatnosc`), '<h2>Aplikacje</h2>', accountApps, '<section id="app-rozliczka">', noLogin, '<section id="app-pdf">')
+    await db.deleteFrom('apps').where('id', '!=', 'home').execute()
+    const none = await text(browser(), `${HOME}/prywatnosc`)
+    inOrder(none, '<h2>Aplikacje</h2>', 'Na razie nie ma aplikacji.')
+    expect(none).not.toContain(noLogin)
+  })
+
   it('is in English at /privacy for English browsers', async () => {
     const page = await text(browser({ 'accept-language': 'en' }), `${HOME}/privacy`)
     expect(page).toContain('The controller of your personal data is Test Controller.')
-    expect(page).toContain('December 23, 2026')
+    expect(page).toContain('December 26, 2026')
   })
 
   it('shows the app text in the page language and dates the policy by the newest app change', async () => {

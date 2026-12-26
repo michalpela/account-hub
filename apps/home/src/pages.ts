@@ -21,7 +21,17 @@ const appList = (t: Translate, apps: AppItem[], action: 'open' | 'start') => htm
 <li><span><strong>${app.name}</strong>${app.description ? html`<span class="muted">${app.description}</span>` : html``}</span>
 <a class="button${action === 'start' ? ' secondary' : ''}" href="${app.url}">${t(action === 'open' ? 'home.open' : 'home.start')}</a></li>`)}</ul>`
 
-export function renderHome(locale: Locale, viewer: Viewer | undefined, mine: AppItem[], available: AppItem[], ogImage?: string): string {
+// these apps are separate sites, so they open in a new tab and say so (U+FE0E: a plain arrow, not an emoji)
+const noLoginSection = (t: Translate, apps: AppItem[]) => (apps.length ? html`<h2>${t('home.noLogin')}</h2>
+<ul class="apps">${apps.map((app) => html`
+<li><span><strong>${app.name}</strong>${app.description ? html`<span class="muted">${app.description}</span>` : html``}</span>
+<div class="new-tab"><a class="button" href="${app.url}" target="_blank" rel="noopener" aria-describedby="new-tab-${app.id}">${t('home.open')} <span class="arrow" aria-hidden="true">↗\uFE0E</span></a>
+<small id="new-tab-${app.id}">${t('home.newTab')}</small></div></li>`)}</ul>` : html``)
+
+/** noLogin: apps that work without the account; they are in none of the other lists. */
+export type HomeApps = { mine: AppItem[]; available: AppItem[]; noLogin: AppItem[] }
+
+export function renderHome(locale: Locale, viewer: Viewer | undefined, { mine, available, noLogin }: HomeApps, ogImage?: string): string {
   const t = translator(locale)
   const body = viewer
     ? html`
@@ -29,11 +39,13 @@ export function renderHome(locale: Locale, viewer: Viewer | undefined, mine: App
 <h2>${t('home.yourApps')}</h2>
 ${mine.length ? appList(t, mine, 'open') : html`<p class="muted">${t('home.noApps')}</p>`}
 <h2>${t('home.available')}</h2>
-${available.length ? appList(t, available, 'start') : html`<p class="muted">${t('home.noneAvailable')}</p>`}`
+${available.length ? appList(t, available, 'start') : html`<p class="muted">${t('home.noneAvailable')}</p>`}
+${noLoginSection(t, noLogin)}`
     : html`
 <h1>${t('home.title')}</h1>
 <p>${t('home.intro')}</p>
 <div class="actions"><a class="button" href="/auth/login">${t('home.login')}</a></div>
+${noLoginSection(t, noLogin)}
 ${available.length ? html`<h2>${t('home.available')}</h2>${appList(t, available, 'start')}` : html``}`
   return view({ locale, t, title: t('home.title'), header: header(t, viewer), body, width: 'wide', ...(ogImage ? { ogImage } : {}) })
 }
@@ -125,16 +137,22 @@ export function renderLoginProblem(locale: Locale, cancelled: boolean): string {
 }
 
 /** An app on the privacy page, with its own text in each language. */
-export type PrivacyApp = { id: string; name: string; url: string; privacy: Partial<Record<Locale, string>> }
+export type PrivacyApp = { id: string; name: string; url: string; login: boolean; privacy: Partial<Record<Locale, string>> }
 
 export type PrivacyInfo = { controller: string; email: string; updated: Date; retentionDays: number; apps: PrivacyApp[] }
 
 // a blank line in the app text starts a new paragraph
 const paragraphs = (text: string) => text.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean).map((p) => html`<p>${p}</p>`)
 
+const privacySections = (locale: Locale, apps: PrivacyApp[]) => apps.map((app) => html`
+<section id="app-${app.id}"><h3><a href="${app.url}">${app.name}</a></h3>
+${paragraphs(app.privacy[locale] ?? app.privacy.en ?? app.privacy.pl ?? '')}</section>`)
+
 export function renderPrivacy(locale: Locale, viewer: Viewer | undefined, info: PrivacyInfo): string {
   const t = translator(locale)
   const date = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' }).format(info.updated)
+  const withLogin = info.apps.filter((app) => app.login)
+  const noLogin = info.apps.filter((app) => !app.login)
   const body = html`
 <h1>${t('privacy.title')}</h1>
 <p class="muted">${t('privacy.updated', { date })}</p>
@@ -158,12 +176,10 @@ export function renderPrivacy(locale: Locale, viewer: Viewer | undefined, info: 
 <p>${t('privacy.complaint')}</p>
 <h2>${t('privacy.deletionTitle')}</h2>
 <p>${t('privacy.deletion')}</p>
-<h2>${t('privacy.appsTitle')}</h2>
-${info.apps.length
-    ? html`<p>${t('privacy.apps')}</p>${info.apps.map((app) => html`
-<section id="app-${app.id}"><h3><a href="${app.url}">${app.name}</a></h3>
-${paragraphs(app.privacy[locale] ?? app.privacy.en ?? app.privacy.pl ?? '')}</section>`)}`
-    : html`<p class="muted">${t('privacy.noApps')}</p>`}
+${withLogin.length || !noLogin.length ? html`<h2>${t('privacy.appsTitle')}</h2>` : html``}
+${withLogin.length ? html`<p>${t('privacy.apps')}</p>${privacySections(locale, withLogin)}` : html``}
+${noLogin.length ? html`<h2>${t('privacy.noLoginTitle')}</h2><p>${t('privacy.noLogin')}</p>${privacySections(locale, noLogin)}` : html``}
+${info.apps.length ? html`` : html`<p class="muted">${t('privacy.noApps')}</p>`}
 <h2>${t('privacy.changesTitle')}</h2>
 <p>${t('privacy.changes')}</p>`
   return view({ locale, t, title: t('privacy.title'), header: header(t, viewer), body, width: 'wide' })

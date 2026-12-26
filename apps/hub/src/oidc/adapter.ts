@@ -39,7 +39,7 @@ class ClientAdapter implements Adapter {
 
   async find(id: string): Promise<AdapterPayload | undefined> {
     const app = await this.db.selectFrom('apps').selectAll()
-      .where('id', '=', id).where('disabled_at', 'is', null).executeTakeFirst()
+      .where('id', '=', id).where('login', '=', 1).where('disabled_at', 'is', null).executeTakeFirst()
     return app ? clientMetadata(app) : undefined
   }
 

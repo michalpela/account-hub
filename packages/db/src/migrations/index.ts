@@ -7,6 +7,7 @@ import * as m0005 from './0005_account_deletion.ts'
 import * as m0006 from './0006_app_privacy.ts'
 import * as m0007 from './0007_session_id_token.ts'
 import * as m0008 from './0008_user_given_name.ts'
+import * as m0009 from './0009_app_login.ts'
 
 // A static list instead of reading a folder: after the esbuild bundle the migration files are not on disk.
 const migrations: Record<string, Migration> = {
@@ -18,6 +19,7 @@ const migrations: Record<string, Migration> = {
   '0006_app_privacy': m0006,
   '0007_session_id_token': m0007,
   '0008_user_given_name': m0008,
+  '0009_app_login': m0009,
 }
 
 export const migrationProvider: MigrationProvider = {

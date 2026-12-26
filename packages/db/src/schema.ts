@@ -30,6 +30,8 @@ export interface AppsTable {
   /** JSON: what the app stores, one text per language, e.g. {"pl": "...", "en": "..."} */
   privacy: ColumnType<Json | null, Json | null | undefined, Json | null>
   url: string
+  /** 0 for an app without login: only shown on the home page, never an OIDC client. */
+  login: ColumnType<number, boolean | undefined, boolean>
   redirect_uris: Json
   post_logout_redirect_uris: ColumnType<Json, Json | undefined, Json>
   jwks: Json

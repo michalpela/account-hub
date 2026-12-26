@@ -4,6 +4,8 @@ How a `pepelke.com` project (for example `rozliczka.pepelke.com`) lets people lo
 `pepelke.com` account. The hub (`konto.pepelke.com`) is a standard OpenID Connect provider, so any
 certified OIDC client library works. For Express 5 apps there is `packages/auth-client`.
 
+An app that needs no account can be listed too: see [Apps without login](#apps-without-login).
+
 ## What the project gets
 
 After login the project gets an ID token signed by the hub with:
@@ -50,6 +52,7 @@ See [`apps/hub/examples/app.example.json`](../apps/hub/examples/app.example.json
 | `name` | yes | shown on the home page and on the hub pages |
 | `description` | no | one line on the home page list, for example `Shared expenses` or `Demo game · 18+` |
 | `url` | yes | the project's start page |
+| `login` | no | default `true`. `false` for an [app without login](#apps-without-login) |
 | `redirect_uris` | yes | `https://<project>/auth/callback` with `auth-client`; exact match, https only |
 | `post_logout_redirect_uris` | no, but needed to come back after logout | where the hub sends the user after logout, usually the start page |
 | `jwks.keys` | yes | the public key(s) from step 2, up to 5. Keep two while a key is replaced. |
@@ -120,6 +123,35 @@ DELETE https://konto.pepelke.com/api/apps/<id>/members/<sub>
 Authorization: `Bearer <JWT>` signed with the project key (ES256), `iss` = `sub` = the project id,
 `aud` = `https://konto.pepelke.com/api`, at most 60 seconds of life, a unique `jti`. With `auth-client`:
 `auth.members.add(sub)` and `auth.members.remove(sub)`.
+
+## Apps without login
+
+Some apps work without the `pepelke.com` account, for example a set of static files. The hub only lists
+them, so skip steps 2 and 5–7 and write a shorter app file with `"login": false`:
+
+```json
+{
+  "id": "pdf",
+  "name": "PDF tools",
+  "description": "Merge, split and convert PDF files",
+  "login": false,
+  "url": "https://pdf.pepelke.com/",
+  "privacy": {
+    "pl": "Pliki są przetwarzane w przeglądarce i nie są wysyłane na serwer.",
+    "en": "The files are processed in the browser and are not sent to the server."
+  }
+}
+```
+
+- `redirect_uris`, `post_logout_redirect_uris`, `jwks`, `scopes` and `delete_url` are not allowed.
+- `privacy` is still required for a listed app. The privacy policy shows it in a separate part for apps
+  that do not use the account. Also name the other servers the app loads files from.
+- The home page shows the app in its own section, "Apps that need no login", and opens it in a new tab.
+- The hub does not accept logins or members API calls for the app. `node app.js list` shows `no login`
+  instead of users and keys.
+
+Register it with `node app.js add pdf.json` as in step 4. `login` can be changed later with `--update`: to
+`true` together with the addresses and keys, to `false` only while nobody has logged in to the app.
 
 ## Rules for every project
 

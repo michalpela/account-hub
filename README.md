@@ -50,6 +50,9 @@ npm run app -- list
 
 On the server the same commands are `node app.js ...` in the hub folder.
 
+An app that works without the account has `"login": false` in its file and no keys or addresses for the login; see
+[Apps without login](docs/connecting-a-project.md#apps-without-login).
+
 A listed app (`"listed": true`, the default) must have a `privacy` text in Polish and English that says what
 the app stores and why. The privacy policy at `pepelke.com/prywatnosc` shows it in a section with the id
 `app-<id>`, so a project can link to `https://pepelke.com/prywatnosc#app-rozliczka`. Changing the text with

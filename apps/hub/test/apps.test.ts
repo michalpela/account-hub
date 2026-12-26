@@ -2,10 +2,10 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { Db } from '@account-hub/db'
+import { uuidFromString, type Db } from '@account-hub/db'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { generateAppKey, listApps, parseAppSpec, saveApp } from '../src/apps.ts'
-import { clientMetadata } from '../src/oidc/adapter.ts'
+import { clientMetadata, createAdapterFactory } from '../src/oidc/adapter.ts'
 import { freshDb, insertUser } from './helpers.ts'
 
 let db: Db
@@ -29,6 +29,11 @@ const spec = (over: Record<string, unknown> = {}) => JSON.stringify({
   privacy: { pl: 'Rozliczka przechowuje grupy i wydatki.', en: 'Rozliczka stores groups and expenses.' }, ...over,
 })
 
+const noLoginSpec = (over: Record<string, unknown> = {}) => JSON.stringify({
+  id: 'pdf', name: 'PDF tools', url: 'https://pdf.test/', login: false,
+  privacy: { pl: 'Pliki zostają w przeglądarce.', en: 'The files stay in the browser.' }, ...over,
+})
+
 const problems = (text: string) => {
   try {
     parseAppSpec(text)
@@ -41,8 +46,35 @@ const problems = (text: string) => {
 describe('app file', () => {
   it('accepts a valid file and fills in the defaults', () => {
     expect(parseAppSpec(spec())).toMatchObject({
-      scopes: ['openid', 'profile', 'email'], post_logout_redirect_uris: [], listed: true, disabled: false,
+      scopes: ['openid', 'profile', 'email'], post_logout_redirect_uris: [], listed: true, disabled: false, login: true,
     })
+  })
+
+  it('accepts an app without login, which has no login settings', () => {
+    expect(parseAppSpec(noLoginSpec())).toMatchObject({ id: 'pdf', login: false, listed: true, disabled: false })
+    expect(problems(noLoginSpec({ privacy: undefined }))).toContain('privacy: is required for a listed app')
+    expect(problems(noLoginSpec({ privacy: undefined, listed: false }))).toBe('no error')
+  })
+
+  for (const [field, value] of [
+    ['redirect_uris', ['https://pdf.test/auth/callback']],
+    ['redirect_uris', []],
+    ['post_logout_redirect_uris', []],
+    ['jwks', { keys: [] }],
+    ['scopes', ['openid']],
+    ['delete_url', 'https://pdf.test/delete'],
+    ['delete_url', null],
+  ] as const) {
+    it(`refuses ${field} ${JSON.stringify(value)} in an app without login`, () => {
+      expect(problems(noLoginSpec({ [field]: value }))).toContain(`- ${field}: is not allowed with "login": false`)
+    })
+  }
+
+  it('still needs the addresses and keys of an app with login, and login must be true or false', () => {
+    const message = problems(noLoginSpec({ login: true }))
+    expect(message).toContain('- redirect_uris')
+    expect(message).toContain('- jwks')
+    for (const login of ['false', 0, null]) expect(problems(spec({ login }))).toContain('login: must be true or false')
   })
 
   it('needs a privacy text in both languages for a listed app', () => {
@@ -137,11 +169,46 @@ describe('saving apps', () => {
 
   it('counts the users of each app', async () => {
     await saveApp(db, parseAppSpec(spec()))
-    const { uuidFromString } = await import('@account-hub/db')
     const user = await insertUser(db)
     await db.insertInto('user_apps').values({ user_id: uuidFromString(user), app_id: 'rozliczka' }).execute()
     expect((await listApps(db))[0]?.users).toBe(1)
   })
+
+  it('saves an app without login, which the provider does not know as a client', async () => {
+    await saveApp(db, parseAppSpec(noLoginSpec()))
+    await saveApp(db, parseAppSpec(spec()))
+    expect(await listApps(db)).toMatchObject([{ id: 'pdf', login: false, keys: [], users: 0 }, { id: 'rozliczka', login: true }])
+    const clients = createAdapterFactory(db)('Client')
+    expect(await clients.find('rozliczka')).toMatchObject({ client_id: 'rozliczka' })
+    expect(await clients.find('pdf')).toBeUndefined()
+    // also when the row still has keys and addresses
+    await db.updateTable('apps').set({ login: false }).where('id', '=', 'rozliczka').execute()
+    expect(await clients.find('rozliczka')).toBeUndefined()
+  })
+
+  const withoutLogin = () => parseAppSpec(noLoginSpec({ id: 'rozliczka' }))
+
+  it('can turn the login of an app without users off (which clears its login settings) and on again', async () => {
+    await saveApp(db, parseAppSpec(spec({ delete_url: 'https://rozliczka.pepelke.com/delete' })))
+    expect(await saveApp(db, withoutLogin(), { update: true })).toBe('updated')
+    expect(await db.selectFrom('apps').selectAll().executeTakeFirstOrThrow()).toMatchObject({
+      login: 0, redirect_uris: '[]', jwks: '{"keys":[]}', scopes: '', delete_url: null,
+    })
+    await saveApp(db, parseAppSpec(spec()), { update: true })
+    expect((await listApps(db))[0]).toMatchObject({ login: true, keys: [publicJwk['kid']] })
+  })
+
+  for (const table of ['user_apps', 'app_logins'] as const) {
+    it(`does not turn the login off when the app has users in ${table}`, async () => {
+      await saveApp(db, parseAppSpec(spec()))
+      const user = uuidFromString(await insertUser(db))
+      await db.insertInto(table).values({ user_id: user, app_id: 'rozliczka' }).execute()
+      await expect(saveApp(db, withoutLogin(), { update: true })).rejects.toThrow('already has users')
+      expect((await listApps(db))[0]).toMatchObject({ name: 'Rozliczka', login: true, keys: [publicJwk['kid']] })
+      // other changes still work
+      expect(await saveApp(db, parseAppSpec(spec({ name: 'New name' })), { update: true })).toBe('updated')
+    })
+  }
 })
 
 describe('app command', () => {
@@ -175,6 +242,13 @@ describe('app command', () => {
     // settings from the environment win over .env, so this went to the test database
     expect(await db.selectFrom('apps').select('id').execute()).toEqual([{ id: 'rozliczka' }])
     expect(run('list')).toMatch(/^rozliczka\tactive\t0 users\thttps:\/\/rozliczka\.pepelke\.com\//m)
+  })
+
+  it('adds and lists an app without login', () => {
+    const file = join(dir, 'pdf.json')
+    writeFileSync(file, noLoginSpec())
+    expect(run('add', file)).toContain('App "pdf" added.')
+    expect(run('list')).toBe('pdf\tactive\tno login\thttps://pdf.test/\n')
   })
 
   it('reports problems in the file and saves nothing', async () => {
