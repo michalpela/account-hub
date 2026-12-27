@@ -124,6 +124,7 @@ describe('account deletion', () => {
   it('lists the apps with data and needs the box to be ticked', async () => {
     const { b, id } = await userOfSlots()
     const page = await (await b.request(`${HOME}/settings/delete`)).text()
+    expect(page).toMatch(/wspólne wydatki, mogą zostać|shared expenses, may stay/) // said before the user confirms
     expect(page).toContain('<li>Slots</li>')
     const form = Browser.form(page, /\/settings\/delete$/)
     const { url } = await b.submit(`${HOME}${form.action}`, form.fields)

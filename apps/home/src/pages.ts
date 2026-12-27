@@ -86,7 +86,8 @@ export function renderDeleteConfirm(locale: Locale, viewer: Viewer, apps: string
   const body = html`
 <h1>${t('deletion.title')}</h1>
 <p>${t('deletion.explain')}</p>
-${apps.length ? html`<ul>${apps.map((name) => html`<li>${name}</li>`)}</ul>` : html`<p class="muted">${t('deletion.noApps')}</p>`}
+${apps.length ? html`<ul>${apps.map((name) => html`<li>${name}</li>`)}</ul>
+<p>${t('deletion.shared')}</p>` : html`<p class="muted">${t('deletion.noApps')}</p>`}
 <p class="warning" role="note"><span class="warning-icon" aria-hidden="true">!</span><strong>${t('deletion.final')}</strong></p>
 ${mustConfirm ? html`<p class="notice error" role="alert">${t('deletion.mustConfirm')}</p>` : html``}
 <form method="post" action="/settings/delete">
