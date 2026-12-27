@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { uuidToString, uuidv7, type Db } from '@account-hub/db'
+import { claimInvites, uuidFromString, uuidToString, uuidv7, type Db } from '@account-hub/db'
 import { pickLocale } from '@account-hub/i18n'
 import express, { type Request, type Response, type Router } from 'express'
 import type Provider from 'oidc-provider'
@@ -141,6 +141,9 @@ export function googleLogin({ db, google, issuer, cookieKeys, log, audit }: Deps
       }
       if (user.created) void audit({ event: 'user.created', userId: user.id, appId, ip: req.ip })
       void audit({ event: 'login.succeeded', userId: user.id, appId, ip: req.ip })
+      for (const invitedTo of await claimInvites(db, uuidFromString(user.id), profile.email)) {
+        void audit({ event: 'access.granted', userId: user.id, appId: invitedTo, ip: req.ip, details: { by: 'invite' } })
+      }
       await provider.interactionFinished(req, res, { login: { accountId: user.id, amr: ['google'] } }, { mergeWithLastSubmission: false })
     })
 

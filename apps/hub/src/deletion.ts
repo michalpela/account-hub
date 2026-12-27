@@ -108,12 +108,13 @@ export async function finishDeletions(db: Db): Promise<number> {
   return ready.length
 }
 
-/** Removes expired rows: OIDC data, logins in progress, limits, one-time keys, sessions and old audit entries. */
+/** Removes expired rows: OIDC data, logins in progress, limits, one-time keys, invites, sessions and old audit entries. */
 export async function cleanup(db: Db, now = new Date()): Promise<void> {
   await db.deleteFrom('oidc_store').where('expires_at', '<=', now).execute()
   await db.deleteFrom('google_logins').where('expires_at', '<=', now).execute()
   await db.deleteFrom('rate_limits').where('reset_at', '<=', now).execute()
   await db.deleteFrom('api_replay').where('expires_at', '<=', now).execute()
+  await db.deleteFrom('app_invites').where('expires_at', '<=', now).execute()
   await db.deleteFrom('hub_once').where('expires_at', '<=', now).execute()
   await db.deleteFrom('hub_sessions').where((eb) => eb.or([eb('expires_at', '<=', now), eb('idle_expires_at', '<=', now)])).execute()
   await sql`DELETE FROM audit_log WHERE created_at < ${new Date(now.getTime() - AUDIT_RETENTION_DAYS * 24 * 3600 * 1000)}`.execute(db)

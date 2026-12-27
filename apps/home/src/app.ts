@@ -1,5 +1,5 @@
 import { createAuthClient, sqlStore, type AuthClient } from '@account-hub/auth-client'
-import { appsOfUser, AUDIT_RETENTION_DAYS, localizeApps, requestAccountDeletion, uuidFromString, type Db } from '@account-hub/db'
+import { appsOfUser, AUDIT_RETENTION_DAYS, localizeApps, mayUseApp, requestAccountDeletion, uuidFromString, type Db } from '@account-hub/db'
 import { isLocale, pickLocale, type Locale } from '@account-hub/i18n'
 import {
   BUILD_ID, brandRoutes, checkCsrfToken, createLogger, css, cssPath, csrfToken, floodLimit, sameOriginPost, securityHeaders, themeContext, themeRoute,
@@ -7,6 +7,7 @@ import {
 } from '@account-hub/web'
 import express, { type Express, type NextFunction, type Request, type Response } from 'express'
 import { CompiledQuery, sql } from 'kysely'
+import { adminRoutes } from './admin.ts'
 import type { HomeConfig } from './config.ts'
 import {
   renderDeleteConfirm, renderDeleted, renderError, renderHome, renderLoginProblem, renderNotFound, renderPrivacy, renderSettings,
@@ -18,7 +19,7 @@ import {
 export const FRESH_LOGIN_SECONDS = 10 * 60
 
 /** Date of the current privacy policy text; change it with every change of the text. Changes of app texts count by themselves. */
-export const PRIVACY_UPDATED = new Date('2026-12-26T00:00:00Z')
+export const PRIVACY_UPDATED = new Date('2026-12-27T00:00:00Z')
 
 /** floodLimit: requests per IP address per minute (tests set it lower). */
 export type HomeDeps = { config: HomeConfig; db: Db; log?: Logger; fetch?: typeof fetch; floodLimit?: number }
@@ -47,24 +48,25 @@ export function createHomeApp({ config, db, log = createLogger(), fetch, floodLi
     const current = auth.user(req)
     if (!current) return undefined
     const id = uuidFromString(current.sub)
-    const user = await db.selectFrom('users').select(['name', 'given_name', 'email', 'locale', 'disabled_at'])
+    const user = await db.selectFrom('users').select(['name', 'given_name', 'email', 'locale', 'admin', 'disabled_at'])
       .where('id', '=', id).executeTakeFirst()
     if (!user || user.disabled_at) return undefined
     // older accounts get the first name at the next login; until then the first word of the name
     const firstName = user.given_name ?? user.name.split(/\s+/)[0] ?? user.name
-    return { id, sub: current.sub, name: user.name, firstName, email: user.email, locale: isLocale(user.locale) ? user.locale : pickLocale(user.locale) }
+    return { id, sub: current.sub, name: user.name, firstName, email: user.email, admin: user.admin !== 0, locale: isLocale(user.locale) ? user.locale : pickLocale(user.locale) }
   }
 
   const appColumns = ['apps.id', 'apps.name', 'apps.description', 'apps.translations', 'apps.url'] as const
 
-  async function appsFor(userId: Buffer | undefined, locale: Locale): Promise<{ mine: AppItem[]; available: AppItem[]; noLogin: AppItem[] }> {
-    const mine = userId
+  async function appsFor(user: { id: Buffer; admin: boolean } | undefined, locale: Locale): Promise<{ mine: AppItem[]; available: AppItem[]; noLogin: AppItem[] }> {
+    const mine = user
       ? await db.selectFrom('user_apps').innerJoin('apps', 'apps.id', 'user_apps.app_id').select(appColumns)
-        .where('user_apps.user_id', '=', userId).where('apps.login', '=', 1).where('apps.disabled_at', 'is', null).execute()
+        .where('user_apps.user_id', '=', user.id).where('apps.login', '=', 1).where('apps.disabled_at', 'is', null)
+        .where(mayUseApp(user)).execute()
       : []
     const mineIds = mine.map((a) => a.id)
     const listed = db.selectFrom('apps').select(appColumns).where('apps.listed', '=', 1).where('apps.disabled_at', 'is', null)
-      .where('apps.id', '!=', config.clientId)
+      .where('apps.id', '!=', config.clientId).where(mayUseApp(user))
     let available = listed.where('apps.login', '=', 1)
     if (mineIds.length) available = available.where('apps.id', 'not in', mineIds)
     return {
@@ -102,7 +104,7 @@ export function createHomeApp({ config, db, log = createLogger(), fetch, floodLi
   app.get('/', async (req, res) => {
     const viewer = await viewerOf(req)
     const locale = viewer?.locale ?? browserLocale(req)
-    const apps = await appsFor(viewer?.id, locale)
+    const apps = await appsFor(viewer, locale)
     res.type('html').send(renderHome(locale, viewer, apps, `${config.homeUrl}/og-image.png`))
   })
 
@@ -146,6 +148,8 @@ export function createHomeApp({ config, db, log = createLogger(), fetch, floodLi
     }
     res.redirect(303, '/settings?saved=1')
   })
+
+  app.use('/admin', adminRoutes({ config, db, auth, viewerOf }))
 
   const isFresh = (req: Request) => {
     const current = auth.user(req)
@@ -199,7 +203,8 @@ export function createHomeApp({ config, db, log = createLogger(), fetch, floodLi
     const viewer = await viewerOf(req)
     const locale = viewer?.locale ?? browserLocale(req)
     const rows = await db.selectFrom('apps').select(['id', 'name', 'translations', 'url', 'login', 'privacy', 'updated_at'])
-      .where('listed', '=', 1).where('disabled_at', 'is', null).where('id', '!=', config.clientId).execute()
+      .where('listed', '=', 1).where('disabled_at', 'is', null).where('id', '!=', config.clientId)
+      .where(mayUseApp(viewer)).execute() // an app with limited access is described only to people who may use it
     const apps: PrivacyApp[] = localizeApps(rows, locale).map((row) => ({
       id: row.id, name: row.name, url: row.url, login: row.login !== 0,
       privacy: row.privacy ? JSON.parse(row.privacy) as PrivacyApp['privacy'] : {},

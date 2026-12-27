@@ -1,4 +1,4 @@
-import { type App, type AppTranslations, type Db } from '@account-hub/db'
+import { APP_ACCESS, type App, type AppAccess, type AppTranslations, type Db } from '@account-hub/db'
 import { exportJWK, generateKeyPair, type JWK } from 'jose'
 import { z } from 'zod'
 
@@ -66,6 +66,8 @@ const PRIVACY_MISSING = {
 const LoginAppSpec = z.object({
   ...common,
   login: z.literal(true, 'must be true or false').default(true),
+  /** Only a starting value: left out in an update, the choice made in the admin panel stays. */
+  access: z.enum(APP_ACCESS).optional(),
   redirect_uris: z.array(SafeUrl).min(1).max(10),
   post_logout_redirect_uris: z.array(SafeUrl).max(10).default([]),
   jwks: z.object({ keys: z.array(z.unknown()).min(1).max(5) }).strict().transform((jwks, ctx) => {
@@ -99,6 +101,7 @@ const NotWithoutLogin = z.never('is not allowed with "login": false').optional()
 const NoLoginAppSpec = z.object({
   ...common,
   login: z.literal(false),
+  access: NotWithoutLogin,
   redirect_uris: NotWithoutLogin,
   post_logout_redirect_uris: NotWithoutLogin,
   jwks: NotWithoutLogin,
@@ -138,6 +141,7 @@ function row(spec: AppSpec) {
     privacy: spec.privacy ? JSON.stringify(spec.privacy) : null,
     url: spec.url,
     login: spec.login,
+    ...(spec.access ? { access: spec.access } : {}),
     // an app without login has no addresses, keys or scopes
     redirect_uris: JSON.stringify(spec.redirect_uris ?? []),
     post_logout_redirect_uris: JSON.stringify(spec.post_logout_redirect_uris ?? []),
@@ -152,11 +156,15 @@ function row(spec: AppSpec) {
 export async function saveApp(db: Db, spec: AppSpec, { update = false } = {}): Promise<'added' | 'updated'> {
   return db.transaction().execute(async (trx) => {
     // the lock keeps new users of the app out until the change is saved
-    const existing = await trx.selectFrom('apps').select(['id', 'login', 'disabled_at']).where('id', '=', spec.id).forUpdate().executeTakeFirst()
+    const existing = await trx.selectFrom('apps').select(['id', 'login', 'access', 'disabled_at']).where('id', '=', spec.id).forUpdate().executeTakeFirst()
     if (existing && !update) throw new Error(`App "${spec.id}" already exists; use --update to change it`)
     if (!existing && update) throw new Error(`App "${spec.id}" does not exist; leave out --update to add it`)
     if (existing?.login && !spec.login && await hasUsers(trx, spec.id)) {
       throw new Error(`App "${spec.id}" already has users, so "login" cannot be changed to false`)
+    }
+    // the hub cannot protect an app without login, so it must not become one while its access is limited
+    if (existing && !spec.login && existing.access !== 'everyone') {
+      throw new Error(`App "${spec.id}" has limited access, so "login" cannot be changed to false`)
     }
     const disabledAt = spec.disabled ? (existing?.disabled_at ?? new Date()) : null
     if (existing) {
@@ -175,7 +183,7 @@ async function hasUsers(db: Db, appId: string): Promise<boolean> {
   return member !== undefined || login !== undefined
 }
 
-export type AppSummary = { id: string; name: string; url: string; login: boolean; users: number; keys: string[]; disabled: boolean }
+export type AppSummary = { id: string; name: string; url: string; login: boolean; access: AppAccess; users: number; keys: string[]; disabled: boolean }
 
 export async function listApps(db: Db): Promise<AppSummary[]> {
   const apps: App[] = await db.selectFrom('apps').selectAll().orderBy('id').execute()
@@ -186,6 +194,7 @@ export async function listApps(db: Db): Promise<AppSummary[]> {
     name: app.name,
     url: app.url,
     login: app.login !== 0,
+    access: app.access,
     users: users.get(app.id) ?? 0,
     keys: (JSON.parse(app.jwks) as { keys: { kid: string }[] }).keys.map((k) => k.kid),
     disabled: app.disabled_at !== null,

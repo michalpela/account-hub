@@ -64,6 +64,7 @@ describe('app file', () => {
     ['scopes', ['openid']],
     ['delete_url', 'https://pdf.test/delete'],
     ['delete_url', null],
+    ['access', 'selected'],
   ] as const) {
     it(`refuses ${field} ${JSON.stringify(value)} in an app without login`, () => {
       expect(problems(noLoginSpec({ [field]: value }))).toContain(`- ${field}: is not allowed with "login": false`)
@@ -192,6 +193,16 @@ describe('saving apps', () => {
     expect(await saved()).toEqual({ name: 'Rozliczka', description: null, translations: null })
   })
 
+  it('sets the access from the file, but an update without it keeps the choice from the panel', async () => {
+    expect(problems(spec({ access: 'nobody' }))).toContain('- access')
+    await saveApp(db, parseAppSpec(spec({ access: 'admins' })))
+    await saveApp(db, parseAppSpec(spec()), { update: true })
+    expect((await listApps(db))[0]?.access).toBe('admins')
+    await expect(saveApp(db, withoutLogin(), { update: true })).rejects.toThrow('limited access')
+    await saveApp(db, parseAppSpec(spec({ access: 'everyone' })), { update: true })
+    expect((await listApps(db))[0]?.access).toBe('everyone')
+  })
+
   it('counts the users of each app', async () => {
     await saveApp(db, parseAppSpec(spec()))
     const user = await insertUser(db)
@@ -274,6 +285,19 @@ describe('app command', () => {
     writeFileSync(file, noLoginSpec())
     expect(run('add', file)).toContain('App "pdf" added.')
     expect(run('list')).toBe('pdf\tactive\tno login\thttps://pdf.test/\n')
+  })
+
+  it('gives and takes the administrator role of a user who has logged in', async () => {
+    await insertUser(db, { email: 'ala@example.com' })
+    expect(() => run('admin', 'add', 'nobody@example.com')).toThrow(/must log in first/)
+    expect(() => run('admin', 'add', 'àla@example.com')).toThrow(/must log in first/)
+    expect(() => run('admin', 'add')).toThrow(/Usage/)
+    expect(run('admin', 'add', 'Ala@Example.com')).toContain('added')
+    expect(run('admin', 'list')).toBe('ala@example.com\tAla Kowalska\n')
+    expect(run('admin', 'remove', 'ala@example.com')).toContain('removed')
+    expect(run('admin', 'list')).toBe('')
+    const events = await db.selectFrom('audit_log').select('event').where('event', 'like', 'admin.%').orderBy('id').execute()
+    expect(events.map((e) => e.event)).toEqual(['admin.added', 'admin.removed'])
   })
 
   it('reports problems in the file and saves nothing', async () => {

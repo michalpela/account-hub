@@ -27,7 +27,8 @@ npm run dev:home   # home page on http://localhost:3001 (needs the HOME_* settin
 The code:
 
 - `apps/hub` – the OpenID Connect provider,
-- `apps/home` – the home page, a client of the hub like any project,
+- `apps/home` – the home page and the administrator panel, a client of the hub like any project,
+- `apps/demo` – a test page with limited access, only for local development (never built or deployed),
 - `packages/auth-client` – login with the hub for projects (Express), see its README,
 - `packages/db`, `packages/i18n`, `packages/web` – database, translations (Polish, English), shared page parts.
 
@@ -57,6 +58,31 @@ A listed app (`"listed": true`, the default) must have a `privacy` text in Polis
 the app stores and why. The privacy policy at `pepelke.com/prywatnosc` shows it in a section with the id
 `app-<id>`, so a project can link to `https://pepelke.com/prywatnosc#app-rozliczka`. Changing the text with
 `--update` also moves the policy date.
+
+## Administrators and limited access
+
+An administrator has a panel at `pepelke.com/admin`: who may use which app (everyone, only administrators,
+selected people), invites by email address, and blocking users. It asks for a new Google login after 30 minutes, and
+every change is written to the audit log. Keys, login addresses and the administrator role can be changed only
+on the command line, so a stolen session cannot change them:
+
+```sh
+npm run app -- admin add ala@example.com      # the person must have logged in before
+npm run app -- admin remove ala@example.com
+npm run app -- admin list
+```
+
+To try it locally:
+
+```sh
+npm run db:migrate
+npm run demo:setup   # registers the test page, for administrators only; adds its key to .env
+npm run dev:hub      # each of these in its own terminal
+npm run dev:home
+npm run dev:demo     # http://localhost:3002
+```
+
+What a project with limited access must do: [Limited access](docs/connecting-a-project.md#limited-access).
 
 ## Deploying
 

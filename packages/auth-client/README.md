@@ -48,5 +48,9 @@ The mysql2 pool must use UTC (`timezone: 'Z'`).
 - `auth.startLogin(res, { maxAge: 300 })` asks the hub for a fresh login, for example before deleting data.
 - `POST /auth/hub/delete-user`: the hub sends a signed token (`typ: account-deletion+jwt`) when a user
   deletes the whole account. The token is checked with the hub keys and used only once.
+- `accessCheck: true`, for apps that not everyone may use: asks the hub on requests of logged in users if they
+  still have access and keeps a "yes" for a minute. Without access the session ends, and the next login shows
+  the reason at the hub. If the hub does not answer, the last "yes" counts for 5 more minutes; after that logged in
+  users get status 503. Also call `app.use(auth.requireLogin())` before all your routes.
 - `auth.members.add(sub)` / `remove(sub)`: tells the hub that the user has or no longer has an account
   in the project (signed with the project key).

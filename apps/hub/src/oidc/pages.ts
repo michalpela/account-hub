@@ -48,6 +48,16 @@ export const renderTooManyRequestsPage = (locale: Locale) =>
 <h1>${t('error.tooManyRequestsTitle')}</h1>
 <p>${t('error.tooManyRequests')}</p>`)
 
+/** The user is logged in but may not use the app. `email` helps people who have more than one Google account. */
+export const renderNoAccessPage = (locale: Locale, email: string, uid: string, csrf: string, homeUrl?: string) =>
+  render(locale, (t) => t('access.title'), (t) => html`
+<h1>${t('access.title')}</h1>
+<p>${t('access.text', { email })}</p>
+<div class="actions">
+<form method="post" action="/interaction/${uid}/switch"><input type="hidden" name="csrf" value="${csrf}"><button type="submit">${t('access.switch')}</button></form>
+${homeUrl ? html`<a class="button secondary" href="${homeUrl}/">${t('home.backHome')}</a>` : null}
+</div>`)
+
 export type LoginProblem = 'cancelled' | 'failed' | 'emailNotVerified' | 'accountDisabled' | 'accountDeleting'
 
 /** Shown when a Google login did not work; the user can try again or go back to the project. */

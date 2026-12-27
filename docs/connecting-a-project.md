@@ -60,6 +60,7 @@ See [`apps/hub/examples/app.example.json`](../apps/hub/examples/app.example.json
 | `delete_url` | no, but needed if the project stores user data | see step 6 |
 | `privacy` | yes if listed | Polish and English text: what the project stores and why (20–3000 characters each) |
 | `listed` | no | default `true`: shown on the home page as an available app |
+| `access` | no | who may use a new app: `everyone` (default), `admins` or `selected`; see [Limited access](#limited-access) |
 
 `name` and `description` can be one text for every language, or a text for each language (then both are needed):
 
@@ -131,6 +132,32 @@ Authorization: `Bearer <JWT>` signed with the project key (ES256), `iss` = `sub`
 `aud` = `https://konto.pepelke.com/api`, at most 60 seconds of life, a unique `jti`. With `auth-client`:
 `auth.members.add(sub)` and `auth.members.remove(sub)`.
 
+## Limited access
+
+An app with login can be open to everyone, only to administrators, or to selected people. An administrator
+sets this at `https://pepelke.com/admin` (Apps → Permissions) and picks the people there: users who have
+logged in before, or email addresses that get access at their first login (within 90 days).
+
+- The hub refuses the login of everybody else, also with single sign-on, and shows "No access to this app".
+- The home page and the privacy policy show the app only to people who may use it.
+- `access` in the app file is only a starting value. `--update` without it keeps the choice from the panel.
+
+Hiding the app does not protect its address, so the project must do two things:
+
+1. Require a login on **every** page and API call: `app.use(auth.requireLogin())` after `auth.session()`.
+2. Ask the hub if the user still has access. With `auth-client` set `accessCheck: true`: the session ends about a
+   minute after the access was taken away. Without it a person keeps access until their session in the project ends.
+
+With another library, ask on requests of logged in users and keep a "yes" for about a minute:
+
+```
+GET https://konto.pepelke.com/api/apps/<id>/members/<sub>/access      →  {"access": true}
+```
+
+The authorization is the same as in step 7. The answer is `false` also for blocked and deleted users.
+
+A complete small example is `apps/demo` in this repository.
+
 ## Apps without login
 
 Some apps work without the `pepelke.com` account, for example a set of static files. The hub only lists
@@ -150,7 +177,8 @@ them, so skip steps 2 and 5–7 and write a shorter app file with `"login": fals
 }
 ```
 
-- `redirect_uris`, `post_logout_redirect_uris`, `jwks`, `scopes` and `delete_url` are not allowed.
+- `redirect_uris`, `post_logout_redirect_uris`, `jwks`, `scopes`, `delete_url` and `access` are not allowed: the hub
+  cannot limit who opens such an app.
 - `privacy` is still required for a listed app. The privacy policy shows it in a separate part for apps
   that do not use the account. Also name the other servers the app loads files from.
 - The home page shows the app in its own section, "Apps that need no login", and opens it in a new tab.

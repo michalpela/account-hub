@@ -6,6 +6,9 @@ type CreatedAt = ColumnType<Date, Date | undefined, never>
 type UpdatedAt = ColumnType<Date, Date | undefined, Date | undefined>
 type Json = string
 
+/** Who may use an app; 'selected' and 'admins' both include the administrators. */
+export type AppAccess = 'everyone' | 'admins' | 'selected'
+
 export interface UsersTable {
   id: Buffer
   google_sub: string
@@ -15,6 +18,8 @@ export interface UsersTable {
   given_name: ColumnType<string | null, string | null | undefined, string | null>
   locale: string
   picture_url: string | null
+  /** 1 for administrators of the home page panel; set only with `app admin add`. */
+  admin: ColumnType<number, boolean | undefined, boolean>
   created_at: CreatedAt
   updated_at: UpdatedAt
   last_login_at: Date | null
@@ -34,6 +39,7 @@ export interface AppsTable {
   url: string
   /** 0 for an app without login: only shown on the home page, never an OIDC client. */
   login: ColumnType<number, boolean | undefined, boolean>
+  access: ColumnType<AppAccess, AppAccess | undefined, AppAccess>
   redirect_uris: Json
   post_logout_redirect_uris: ColumnType<Json, Json | undefined, Json>
   jwks: Json
@@ -49,6 +55,21 @@ export interface UserAppsTable {
   user_id: Buffer
   app_id: string
   created_at: CreatedAt
+}
+
+/** Users with access to an app whose access is 'selected'. */
+export interface AppAccessTable {
+  app_id: string
+  user_id: Buffer
+  created_at: CreatedAt
+}
+
+export interface AppInvitesTable {
+  app_id: string
+  /** Lower case. */
+  email: string
+  created_at: CreatedAt
+  expires_at: Date
 }
 
 export interface OidcStoreTable {
@@ -130,6 +151,8 @@ export interface Database {
   users: UsersTable
   apps: AppsTable
   user_apps: UserAppsTable
+  app_access: AppAccessTable
+  app_invites: AppInvitesTable
   oidc_store: OidcStoreTable
   rate_limits: RateLimitsTable
   deletion_jobs: DeletionJobsTable

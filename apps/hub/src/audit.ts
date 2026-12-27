@@ -5,6 +5,7 @@ export type AuditEntry = {
   event:
     | 'user.created' | 'login.succeeded' | 'login.failed' | 'token.issued' | 'token.failed'
     | 'logout' | 'rate_limited' | 'member.added' | 'member.removed' | 'api.refused'
+    | 'access.granted' | 'access.refused'
   userId?: string | undefined
   appId?: string | undefined
   ip?: string | undefined

@@ -121,6 +121,11 @@ class StoreAdapter implements Adapter {
   }
 }
 
+/** Ends one hub login. The provider cannot do it by uid, because the id of the row is only a hash. */
+export async function deleteSessionByUid(db: Db, uid: string): Promise<void> {
+  await db.deleteFrom('oidc_store').where('model', '=', 'Session').where('uid_hash', '=', sha256(uid)).execute()
+}
+
 export function createAdapterFactory(db: Db): (model: string) => Adapter {
   return (model) => (model === 'Client' ? new ClientAdapter(db) : new StoreAdapter(db, model))
 }

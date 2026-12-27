@@ -1,18 +1,19 @@
+import { INVITE_DAYS } from '@account-hub/db'
 import { LOCALES, translator, type Locale, type Translate } from '@account-hub/i18n'
 import { html, logo, page, themeButton, type PageOptions, type SafeHtml } from '@account-hub/web'
 
 /** Every home page has the privacy policy link at the bottom. */
-const view = (options: Omit<PageOptions, 'footer'>) =>
+export const view = (options: Omit<PageOptions, 'footer'>) =>
   page({ ...options, footer: html`<a href="/prywatnosc">${options.t('privacy.link')}</a>` })
 
 export type AppItem = { id: string; name: string; description: string | null; url: string }
-export type Viewer = { name: string; firstName: string; email: string; locale: Locale }
+export type Viewer = { name: string; firstName: string; email: string; admin: boolean; locale: Locale }
 
 // the logout form needs no token: auth-client accepts the post only from this site (Origin check)
-function header(t: Translate, viewer: Viewer | undefined): SafeHtml {
+export function header(t: Translate, viewer: Viewer | undefined): SafeHtml {
   const theme = themeButton({ toDark: t('common.toDark'), toLight: t('common.toLight') })
   const nav = viewer
-    ? html`<nav>${theme}<a href="/settings">${t('home.settings')}</a><form method="post" action="/auth/logout"><button type="submit" class="link">${t('home.logout')}</button></form></nav>`
+    ? html`<nav>${theme}${viewer.admin ? html`<a href="/admin">${t('admin.link')}</a>` : html``}<a href="/settings">${t('home.settings')}</a><form method="post" action="/auth/logout"><button type="submit" class="link">${t('home.logout')}</button></form></nav>`
     : html`<nav>${theme}<a href="/auth/login">${t('home.loginShort')}</a></nav>`
   return html`<a href="/" class="brand">${logo(t('common.siteName'))}</a>${nav}`
 }
@@ -168,16 +169,16 @@ export function renderPrivacy(locale: Locale, viewer: Viewer | undefined, info: 
 <p>${t('privacy.controller', { controller: info.controller })}</p>
 <p>${t('privacy.contact')} <a href="mailto:${info.email}">${info.email}</a></p>
 <h2>${t('privacy.dataTitle')}</h2>
-<ul><li>${t('privacy.dataGoogle')}</li><li>${t('privacy.dataAccount')}</li><li>${t('privacy.dataSecurity')}</li></ul>
+<ul><li>${t('privacy.dataGoogle')}</li><li>${t('privacy.dataAccount')}</li><li>${t('privacy.dataInvites')}</li><li>${t('privacy.dataSecurity')}</li></ul>
 <p>${t('privacy.dataNo')}</p>
 <h2>${t('privacy.purposeTitle')}</h2>
-<ul><li>${t('privacy.purposeService')}</li><li>${t('privacy.purposeSecurity')}</li></ul>
+<ul><li>${t('privacy.purposeService')}</li><li>${t('privacy.purposeAccess')}</li><li>${t('privacy.purposeSecurity')}</li></ul>
 <h2>${t('privacy.sharingTitle')}</h2>
 <ul><li>${t('privacy.sharingApps')}</li><li>${t('privacy.sharingGoogle')}</li><li>${t('privacy.sharingHosting')}</li></ul>
 <h2>${t('privacy.cookiesTitle')}</h2>
 <p>${t('privacy.cookies')}</p>
 <h2>${t('privacy.retentionTitle')}</h2>
-<ul><li>${t('privacy.retentionAccount')}</li><li>${t('privacy.retentionLogs', { days: info.retentionDays })}</li><li>${t('privacy.retentionSessions')}</li></ul>
+<ul><li>${t('privacy.retentionAccount')}</li><li>${t('privacy.retentionInvites', { days: INVITE_DAYS })}</li><li>${t('privacy.retentionLogs', { days: info.retentionDays })}</li><li>${t('privacy.retentionSessions')}</li></ul>
 <h2>${t('privacy.rightsTitle')}</h2>
 <p>${t('privacy.rights')}</p>
 <p>${t('privacy.complaint')}</p>

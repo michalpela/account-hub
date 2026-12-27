@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { uuidFromString, type Db } from '@account-hub/db'
+import { canUseApp, uuidFromString, type Db } from '@account-hub/db'
 import express, { type Request, type Response, type Router } from 'express'
 import { createLocalJWKSet, decodeJwt, jwtVerify, type JSONWebKeySet } from 'jose'
 import { sql } from 'kysely'
@@ -10,7 +10,7 @@ const MAX_TOKEN_SECONDS = 60
 const CLOCK_TOLERANCE = 30
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
-type Deps = { db: Db; issuer: string; audit: Audit; limit: Limit }
+type Deps = { db: Db; issuer: string; audit: Audit; limit: Limit; accessLimit: Limit }
 
 class ApiError extends Error {
   readonly status: number
@@ -67,20 +67,28 @@ async function authenticate(db: Db, issuer: string, req: Request, appId: string)
   return appId
 }
 
-/** PUT / DELETE /api/apps/:app/members/:user – a project says that a user has or no longer has an account there. */
-export function membersApi({ db, issuer, audit, limit }: Deps): Router {
+/**
+ * PUT / DELETE /api/apps/:app/members/:user – a project says that a user has or no longer has an account there.
+ * GET /api/apps/:app/members/:user/access – a project asks if a user may still use it: {"access": true} or false.
+ */
+export function membersApi({ db, issuer, audit, limit, accessLimit }: Deps): Router {
   const r = express.Router()
 
-  const handle = (method: 'PUT' | 'DELETE') => async (req: Request, res: Response) => {
+  const handle = (method: 'PUT' | 'DELETE' | 'GET') => async (req: Request, res: Response) => {
     const appId = String(req.params['app'])
     const userParam = String(req.params['user'])
     try {
       if (!/^[a-z][a-z0-9-]{1,39}$/.test(appId)) throw new ApiError(404, 'not_found')
-      const { hits } = await hit(db, `api:${appId}`, limit)
-      if (hits > limit.limit) throw new ApiError(429, 'too_many_requests')
+      const [bucket, most] = method === 'GET' ? ['access', accessLimit] : ['api', limit]
+      const { hits } = await hit(db, `${bucket}:${appId}`, most)
+      if (hits > most.limit) throw new ApiError(429, 'too_many_requests')
       await authenticate(db, issuer, req, appId)
       if (!UUID.test(userParam)) throw new ApiError(404, 'unknown_user')
       const userId = uuidFromString(userParam)
+      if (method === 'GET') {
+        res.json({ access: await canUseApp(db, userId, appId) })
+        return
+      }
       const user = await db.selectFrom('users').select('disabled_at').where('id', '=', userId).executeTakeFirst()
 
       if (method === 'DELETE') {
@@ -106,6 +114,7 @@ export function membersApi({ db, issuer, audit, limit }: Deps): Router {
 
   r.put('/api/apps/:app/members/:user', handle('PUT'))
   r.delete('/api/apps/:app/members/:user', handle('DELETE'))
+  r.get('/api/apps/:app/members/:user/access', handle('GET'))
   r.use('/api', (_req, res) => { res.status(404).json({ error: 'not_found' }) })
   return r
 }

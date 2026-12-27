@@ -152,10 +152,27 @@ form { margin: 0; }
 .new-tab .arrow { margin-left: .35rem; }
 .new-tab .privacy { padding: .25rem 0; color: var(--muted); font-size: .8rem; }
 
+/* Admin panel: tabs and lists of people or apps, one row each */
+.tabs { display: flex; gap: .25rem; border-bottom: 1px solid var(--line); }
+.tabs a { display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 .9rem; text-decoration: none; border-bottom: 3px solid transparent; }
+.tabs a[aria-current] { border-color: var(--accent); font-weight: 600; }
+.rows { list-style: none; padding: 0; margin: 0; }
+.rows li {
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem 1rem;
+  margin: 0; padding: .75rem 0; border-top: 1px solid var(--line);
+}
+.rows li:first-child { border-top: 0; }
+.rows li > span { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; }
+.rows strong, .rows .muted { display: block; }
+.stack { display: flex; flex-direction: column; gap: 1.25rem; }
+fieldset { border: 0; margin: 0; padding: 0; }
+fieldset p { margin: 0 0 .6rem; }
+.hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
 label { display: block; font-weight: 600; margin-bottom: .35rem; }
 label.inline { display: inline; font-weight: 400; }
-input[type="checkbox"] { width: 1.25rem; height: 1.25rem; vertical-align: middle; accent-color: var(--accent); }
-select {
+input[type="checkbox"], input[type="radio"] { width: 1.25rem; height: 1.25rem; vertical-align: middle; accent-color: var(--accent); }
+select, input[type="email"], input[type="search"] {
   width: 100%; min-height: 2.75rem; font: inherit; padding: .5rem; border-radius: .5rem;
   border: 1px solid var(--muted); background: var(--card); color: var(--text);
 }
@@ -175,6 +192,7 @@ section[id] { scroll-margin-top: 4.5rem; }
   dd { margin: 0; }
   .row { flex-direction: row; align-items: center; }
   .setting .button { width: auto; }
+  .row input { flex: 1; min-width: 0; }
   /* the delete box: text on the left, the button on the right */
   .setting.danger { display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; padding: 1.25rem 1.5rem; }
   .setting.danger p { margin: 0; }
@@ -202,7 +220,7 @@ section[id] { scroll-margin-top: 4.5rem; }
     display: grid; grid-template-columns: 1fr 1fr; gap: 3rem; align-items: start; padding: 1.75rem 0;
   }
   .setting > div:first-child p { margin: 0; }
-  .setting .row select { flex: 1; min-width: 0; }
+  .setting .row select, .setting .row input { flex: 1; min-width: 0; }
   /* the delete section: only a light red line above it instead of a box */
   .setting.danger {
     margin-top: 0; border: 0; border-top: 1px solid var(--danger-line); border-radius: 0; background: none;

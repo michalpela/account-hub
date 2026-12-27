@@ -87,9 +87,11 @@ export function createHubApp({ config, db, google, login, log = createLogger(), 
   app.get('/interaction/:uid', limit('login'))
   app.post('/interaction/*rest', sameOriginPost(config.issuer))
 
-  app.use(membersApi({ db, issuer: config.issuer, audit, limit: limits.api }))
+  app.use(membersApi({ db, issuer: config.issuer, audit, limit: limits.api, accessLimit: limits.access }))
   app.use(viaGoogle.router(provider))
-  app.use(interactionRoutes(provider, login ?? viaGoogle.handler))
+  app.use(interactionRoutes(provider, login ?? viaGoogle.handler, {
+    db, audit, cookieKeys: config.cookieKeys, homeUrl: config.homeUrl,
+  }))
   app.use(provider.callback())
 
   app.use((error: unknown, req: Request, res: Response, next: NextFunction) => {

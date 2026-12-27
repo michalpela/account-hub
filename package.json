@@ -23,6 +23,8 @@
     "deploy": "node scripts/deploy.ts",
     "dev:hub": "node --watch apps/hub/src/server.ts",
     "dev:home": "node --watch apps/home/src/server.ts",
+    "dev:demo": "node --watch apps/demo/src/server.ts",
+    "demo:setup": "node apps/demo/src/setup.ts",
     "keys:generate": "node apps/hub/src/cli/generate-keys.ts",
     "app": "node apps/hub/src/cli/app.ts",
     "cron": "node apps/hub/src/cli/cron.ts"

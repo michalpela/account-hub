@@ -52,12 +52,20 @@ export type AuthClientOptions = {
    * The hub must have <baseUrl>/ in the project's post_logout_redirect_uris.
    */
   hubLogout?: boolean
+  /**
+   * For apps that not everyone may use: asks the hub on requests of logged in users if they still have access
+   * (the answer is kept for a minute). Without access the session ends. If the hub does not answer, the last
+   * "yes" counts for 5 more minutes; after that logged in users get status 503.
+   */
+  accessCheck?: boolean | { cacheSeconds?: number; graceSeconds?: number }
   /** For tests. */
   fetch?: typeof fetch
 }
 
 const LOGIN_SECONDS = 10 * 60
 const TOUCH_AFTER_MS = 60 * 1000
+const ACCESS_TIMEOUT_MS = 3000
+const ACCESS_RETRY_MS = 10 * 1000
 const DELETION_TYPE = 'account-deletion+jwt'
 
 /** Sets up login with the hub for an Express app. Mount `router` and `session` before your routes. */
@@ -283,6 +291,20 @@ export function createAuthClient(options: AuthClientOptions) {
       next()
       return
     }
+    if (options.accessCheck) {
+      const access = await hasAccess(stored.sub)
+      if (access === 'unknown') {
+        res.status(503).setHeader('retry-after', '10').type('text/plain').send('The login service does not answer. Please try again in a moment.')
+        return
+      }
+      if (access === 'no') {
+        // the next login attempt ends at the hub, which explains that the account has no access
+        await options.sessions.delete(idHash)
+        res.clearCookie(sessionCookie, cookieBase)
+        next()
+        return
+      }
+    }
     // write the new idle time at most once a minute
     const idleExpiresAt = new Date(Math.min(now + idleMs, stored.expiresAt.getTime()))
     if (idleExpiresAt.getTime() - stored.idleExpiresAt.getTime() > TOUCH_AFTER_MS) await options.sessions.touch(idHash, idleExpiresAt)
@@ -322,6 +344,49 @@ export function createAuthClient(options: AuthClientOptions) {
       headers: { authorization: `Bearer ${await apiToken(audience)}` },
     })
     if (response.status !== 204) throw new Error(`Hub answered ${String(response.status)} to ${method} member`)
+  }
+
+  const accessOptions = typeof options.accessCheck === 'object' ? options.accessCheck : {}
+  const cacheMs = (accessOptions.cacheSeconds ?? 60) * 1000
+  const graceMs = (accessOptions.graceSeconds ?? 300) * 1000
+  /** Users with access: when the hub last said so, and when to ask again. A "no" is not kept. */
+  const allowed = new Map<string, { at: number; askAfter: number }>()
+  const asking = new Map<string, Promise<'yes' | 'no' | 'unknown'>>()
+
+  async function askAccess(sub: string): Promise<'yes' | 'no' | 'unknown'> {
+    const now = Date.now()
+    for (const [key, entry] of allowed) if (entry.at + cacheMs + graceMs < now) allowed.delete(key)
+    try {
+      const url = `${options.issuer}/api/apps/${encodeURIComponent(options.clientId)}/members/${encodeURIComponent(sub)}/access`
+      const response = await fetchImpl(url, {
+        redirect: 'error', signal: AbortSignal.timeout(ACCESS_TIMEOUT_MS),
+        headers: { authorization: `Bearer ${await apiToken(`${options.issuer}/api`)}` },
+      })
+      const body = response.status === 200 ? await response.json() as { access?: unknown } : {}
+      if (body.access === true) {
+        allowed.set(sub, { at: now, askAfter: now + cacheMs })
+        return 'yes'
+      }
+      if (body.access === false) {
+        allowed.delete(sub)
+        return 'no'
+      }
+    } catch {
+      // no answer: use the last one below
+    }
+    const last = allowed.get(sub)
+    if (!last || last.at + cacheMs + graceMs < now) return 'unknown'
+    last.askAfter = now + Math.min(ACCESS_RETRY_MS, cacheMs)
+    return 'yes'
+  }
+
+  /** Asks the hub if a user may use this app; many requests at once ask only one time. */
+  async function hasAccess(sub: string): Promise<'yes' | 'no' | 'unknown'> {
+    const known = allowed.get(sub)
+    if (known && known.askAfter > Date.now()) return 'yes'
+    const running = asking.get(sub) ?? askAccess(sub).finally(() => { asking.delete(sub) })
+    asking.set(sub, running)
+    return running
   }
 
   return {

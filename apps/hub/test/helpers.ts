@@ -51,12 +51,12 @@ export type TestHub = {
  * Starts the hub on a random port. With `login` the Google step is replaced by that function;
  * without it the hub logs in through a fake Google.
  */
-export async function startHub(db: Db, login?: LoginHandler, limits?: Limits, log?: Logger): Promise<TestHub> {
+export async function startHub(db: Db, login?: LoginHandler, limits?: Limits, log?: Logger, floodLimit?: number): Promise<TestHub> {
   const config = await testConfig()
   const google = login ? undefined : new FakeGoogle()
   await google?.start()
   const app = createHubApp({
-    config, db, log: log ?? (process.env['HUB_TEST_LOG'] ? createLogger() : silentLogger), ...(limits ? { limits } : {}),
+    config, db, log: log ?? (process.env['HUB_TEST_LOG'] ? createLogger() : silentLogger), ...(limits ? { limits } : {}), ...(floodLimit ? { floodLimit } : {}),
     ...(login ? { login } : {}),
     ...(google ? { google: createGoogleLogin({ ...GOOGLE_CLIENT, issuer: GOOGLE, fetch: google.fetch }) } : {}),
   })

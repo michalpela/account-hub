@@ -1,4 +1,4 @@
-import { uuidFromString, type Db } from '@account-hub/db'
+import { canUseApp, uuidFromString, type Db } from '@account-hub/db'
 import { sql } from 'kysely'
 import type { Account, FindAccount } from 'oidc-provider'
 
@@ -17,6 +17,8 @@ export function createFindAccount(db: Db): FindAccount {
     // the code exchange: remember that this user logged in to this project, before the project gets the token
     const appId = ctx.oidc.route === 'token' ? ctx.oidc.client?.clientId : undefined
     if (appId) {
+      // access taken away between the login and the code exchange
+      if (!await canUseApp(db, id, appId)) return undefined
       await sql`INSERT INTO app_logins (user_id, app_id) VALUES (${id}, ${appId})
         ON DUPLICATE KEY UPDATE last_login_at = CURRENT_TIMESTAMP(3)`.execute(db)
     }

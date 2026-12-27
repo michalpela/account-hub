@@ -28,7 +28,7 @@ beforeAll(async () => {
   db = await freshDb()
   hub = await startHub(db, loginAs(() => userId), {
     authorize: { limit: 1000, windowSeconds: 600 }, login: { limit: 1000, windowSeconds: 600 },
-    token: { limit: 1000, windowSeconds: 600 }, api: { limit: 20, windowSeconds: 600 },
+    token: { limit: 1000, windowSeconds: 600 }, api: { limit: 20, windowSeconds: 600 }, access: { limit: 5, windowSeconds: 600 },
   })
 })
 afterAll(async () => {
@@ -200,6 +200,28 @@ describe('members API', () => {
     expect(statuses.slice(20)).toEqual([429, 429])
     // the other project has its own limit
     expect((await call('DELETE', 'rozliczka', userId, await apiToken(rozliczka))).status).toBe(204)
+  })
+
+  it('tells a project if a user may use it now', async () => {
+    const ask = async (c: KeyedApp, user = userId) => {
+      const res = await hub.fetch(`${ISSUER}/api/apps/${c.id}/members/${user}/access`, { headers: { authorization: `Bearer ${await apiToken(c)}` } })
+      return res.status === 200 ? (await res.json() as { access: boolean }).access : res.status
+    }
+    expect(await ask(slots)).toBe(true)
+    await db.updateTable('apps').set({ access: 'selected' }).where('id', '=', 'slots').execute()
+    expect(await ask(slots)).toBe(false)
+    await db.insertInto('app_access').values({ app_id: 'slots', user_id: uuidFromString(userId) }).execute()
+    expect(await ask(slots)).toBe(true)
+    await db.updateTable('users').set({ disabled_at: new Date() }).execute()
+    expect(await ask(slots)).toBe(false)
+    expect(await ask(rozliczka, '0190f0a0-0000-7000-8000-00000000dead')).toBe(false)
+    // its own limit, 5 in this test, does not use up the one for adding members
+    expect(await ask(slots)).toBe(false)
+    expect(await ask(slots)).toBe(429)
+    expect((await call('DELETE', 'slots', userId, await apiToken(slots))).status).toBe(204)
+    // without a token, or with the token of another project
+    expect((await hub.fetch(`${ISSUER}/api/apps/rozliczka/members/${userId}/access`)).status).toBe(401)
+    expect((await hub.fetch(`${ISSUER}/api/apps/rozliczka/members/${userId}/access`, { headers: { authorization: `Bearer ${await apiToken(slots)}` } })).status).toBe(403)
   })
 
   it('answers 404 for other API paths', async () => {

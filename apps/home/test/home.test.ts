@@ -235,7 +235,7 @@ describe('privacy policy', () => {
     expect(page).toContain('Administratorem Twoich danych osobowych jest Test Controller.')
     expect(page).toContain('<a href="mailto:privacy@example.test">privacy@example.test</a>')
     expect(page).toContain('Dziennik zdarzeń: 90 dni.')
-    expect(page).toContain('26 grudnia 2026')
+    expect(page).toContain('27 grudnia 2026')
     expect(page).toContain('<section id="app-rozliczka"><h3><a href="https://rozliczka.test/">Rozliczka</a></h3>')
     expect(page).toContain('<p>Rozliczka przechowuje wpisy testowe.</p>')
     expect(page).toContain('<p>Drugi akapit.</p>')
@@ -272,7 +272,7 @@ describe('privacy policy', () => {
   it('is in English at /privacy for English browsers', async () => {
     const page = await text(browser({ 'accept-language': 'en' }), `${HOME}/privacy`)
     expect(page).toContain('The controller of your personal data is Test Controller.')
-    expect(page).toContain('December 26, 2026')
+    expect(page).toContain('December 27, 2026')
   })
 
   it('shows the app text in the page language and dates the policy by the newest app change', async () => {

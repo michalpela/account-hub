@@ -14,6 +14,8 @@ export const DEFAULT_LIMITS = {
   token: { limit: 600, windowSeconds: 600 },
   /** per project, not per address */
   api: { limit: 600, windowSeconds: 600 },
+  /** access checks, per project: about one a minute for each active user */
+  access: { limit: 6000, windowSeconds: 600 },
 } satisfies Record<string, Limit>
 
 export type Limits = typeof DEFAULT_LIMITS

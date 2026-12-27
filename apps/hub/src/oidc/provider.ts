@@ -1,5 +1,5 @@
-import type { Db } from '@account-hub/db'
-import Provider, { type Configuration, type KoaContextWithOIDC } from 'oidc-provider'
+import { canUseApp, uuidFromString, type Db } from '@account-hub/db'
+import Provider, { interactionPolicy, type Configuration, type KoaContextWithOIDC } from 'oidc-provider'
 import type { HubConfig } from '../config.ts'
 import { createFindAccount } from './account.ts'
 import { createAdapterFactory } from './adapter.ts'
@@ -14,6 +14,21 @@ export const SCOPES = ['openid', 'profile', 'email'] as const
 const localeOf = (ctx: KoaContextWithOIDC) => {
   const oidc = ctx.oidc as KoaContextWithOIDC['oidc'] | undefined
   return pageLocale(oidc?.params?.['ui_locales'], ctx.get('accept-language') || undefined)
+}
+
+/**
+ * The steps before a code is issued: login, then "may this user use this app", then consent. The access step
+ * runs for every login to an app, also when the user is already logged in at the hub (single sign-on).
+ */
+function loginSteps(db: Db) {
+  const { base, Check, Prompt } = interactionPolicy
+  const steps = base()
+  steps.add(new Prompt({ name: 'access' }, new Check('no_access', 'The user may not use this app', 'access_denied', async (ctx) => {
+    const userId = ctx.oidc.session?.accountId
+    const appId = ctx.oidc.client?.clientId
+    return !userId || !appId || !await canUseApp(db, uuidFromString(userId), appId)
+  })), 1)
+  return steps
 }
 
 export function createProvider(config: HubConfig, db: Db): Provider {
@@ -81,7 +96,7 @@ export function createProvider(config: HubConfig, db: Db): Provider {
         postLogoutSuccessSource: (ctx) => { ctx.body = renderLogoutDonePage(localeOf(ctx)) },
       },
     },
-    interactions: { url: (_ctx, interaction) => `/interaction/${interaction.uid}` },
+    interactions: { policy: loginSteps(db), url: (_ctx, interaction) => `/interaction/${interaction.uid}` },
     renderError: (ctx: KoaContextWithOIDC, out) => {
       ctx.type = 'html'
       ctx.body = renderErrorPage(localeOf(ctx), 'generic', out.error)
