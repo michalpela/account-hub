@@ -32,6 +32,9 @@ The code:
 - `packages/auth-client` – login with the hub for projects (Express), see its README,
 - `packages/db`, `packages/i18n`, `packages/web` – database, translations (Polish, English), shared page parts.
 
+`npm run auth-client:pack` makes the package of `auth-client` that projects install; see its
+[README](packages/auth-client/README.md).
+
 `npm run build` puts the files for the hosting into `dist/hub` (`server.js`, `migrate.js`, `app.js`, `keys.js`, `cron.js`)
 and `dist/home` (`server.js`), each with a `.env.example` and the `assets` folder (logo and icons).
 

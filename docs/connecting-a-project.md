@@ -90,7 +90,8 @@ HUB_CLIENT_KEY='{...}'      # from step 2
 AUTH_COOKIE_SECRET=...      # at least 32 random characters
 ```
 
-and mounts `auth.router()` and `auth.session()`. The package is not published yet.
+and mounts `auth.router()` and `auth.session()`. The README also says how to
+install the package.
 
 With another library, use these settings:
 
@@ -188,6 +189,27 @@ them, so skip steps 2 and 5–7 and write a shorter app file with `"login": fals
 
 Register it with `node app.js add pdf.json` as in step 4. `login` can be changed later with `--update`: to
 `true` together with the addresses and keys, to `false` only while nobody has logged in to the app.
+
+## Moving a project that had its own Google login
+
+The users keep their data when the project knows the hub id (`sub`) of each of them before the switch. The Google
+account id is the same for every Google client, so it connects the accounts safely (an email address does not).
+
+1. Export the users of the project to a file:
+   ```json
+   [{ "local_id": 7, "google_sub": "1234567890", "email": "ala@example.com", "name": "Ala Kowalska", "locale": "pl" }]
+   ```
+   `local_id` is the user id in the project; `locale` is `pl` (default) or `en`.
+2. Register the project at the hub (step 4), then check and import the file there:
+   ```sh
+   node app.js import-users rozliczka users.json result.json --dry-run
+   node app.js import-users rozliczka users.json result.json
+   ```
+   Missing accounts are created; people who already have one keep it unchanged. It saves everything or nothing, and
+   the same file can be imported again (with another result file).
+3. Save the `sub` of each `local_id` from `result.json` in the project, then switch the login to the hub. In `onLogin`
+   find the user by `sub`.
+4. Delete both files: they have personal data.
 
 ## Rules for every project
 

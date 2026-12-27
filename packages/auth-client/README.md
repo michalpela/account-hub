@@ -5,6 +5,21 @@ Log in to a `pepelke.com` project with the account hub (`konto.pepelke.com`), fo
 The project gets its own session cookie (`__Host-session`, no `Domain`). Sessions are kept in the
 project's database; the cookie value is stored only as a SHA-256 hash.
 
+## Install
+
+In the account-hub repository `npm run auth-client:pack` makes `dist/auth-client-<version>.tgz`. Copy the file to the
+project, for example to `vendor/`, commit it there and install it:
+
+```sh
+npm install ./vendor/auth-client-1.0.0.tgz
+```
+
+For a new version replace the file and install again. Projects take a new version when they want to; the hub keeps
+working with the older ones.
+
+After a change of the code raise `version` in `packages/auth-client/package.json` and run the command again: it also
+updates `release.json`. Without a new version the tests fail.
+
 ## Set up
 
 1. At the hub: `node app.js keygen <project-id>` prints the project's key pair. Put the private key in the

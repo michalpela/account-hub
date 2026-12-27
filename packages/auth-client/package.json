@@ -1,5 +1,6 @@
 {
   "name": "@account-hub/auth-client",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "description": "Log in to a pepelke.com project with the account hub (OpenID Connect).",

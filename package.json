@@ -21,6 +21,7 @@
     "check": "npm run lint && npm run typecheck && npm run test",
     "build": "node scripts/build.ts",
     "deploy": "node scripts/deploy.ts",
+    "auth-client:pack": "node scripts/pack-auth-client.ts",
     "dev:hub": "node --watch apps/hub/src/server.ts",
     "dev:home": "node --watch apps/home/src/server.ts",
     "dev:demo": "node --watch apps/demo/src/server.ts",
