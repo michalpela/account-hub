@@ -1,11 +1,15 @@
 import type { AuthClient } from '@account-hub/auth-client'
 import {
-  APP_ACCESS, deleteOidcDataOf, grantAccess, inviteToApp, localizeApps, normalizeEmail, uuidFromString, uuidToString,
+  APP_ACCESS, appTextColumns, deleteOidcDataOf, grantAccess, inviteToApp, localizeApps, normalizeEmail, uuidFromString, uuidToString,
   type AppAccess, type Db,
 } from '@account-hub/db'
+import { LOCALES, type Locale } from '@account-hub/i18n'
 import { checkCsrfToken, csrfToken, sameOriginPost } from '@account-hub/web'
 import express, { type NextFunction, type Request, type Response, type Router } from 'express'
-import { renderAdminApp, renderAdminApps, renderAdminUsers, type AdminNotice } from './admin-pages.ts'
+import { sql } from 'kysely'
+import {
+  APP_TEXT_MAX, renderAdminApp, renderAdminApps, renderAdminUsers, type AdminNotice, type AppTexts,
+} from './admin-pages.ts'
 import type { HomeConfig } from './config.ts'
 import type { Viewer } from './pages.ts'
 
@@ -22,11 +26,12 @@ type Deps = {
   viewerOf: (req: Request) => Promise<SignedIn | undefined>
 }
 
-const NOTICES: readonly AdminNotice[] = ['saved', 'granted', 'invited', 'badEmail', 'notFound', 'refused']
+const NOTICES: readonly AdminNotice[] = ['saved', 'granted', 'invited', 'badEmail', 'notFound', 'refused', 'noPrivacy']
 
 /**
- * The administrator panel: who may use which app, and blocking users. Keys, login addresses and the
- * administrator role are left to the command line on purpose, so a stolen session cannot change them.
+ * The administrator panel: the name and description of the apps, who may use them, and blocking users. App and
+ * login addresses, keys and the administrator role are left to the command line on purpose, so a stolen session
+ * cannot change them.
  */
 export function adminRoutes({ config, db, auth, viewerOf }: Deps): Router {
   const r = express.Router()
@@ -69,9 +74,17 @@ export function adminRoutes({ config, db, auth, viewerOf }: Deps): Router {
     details: JSON.stringify({ by: adminOf(req).sub, ...details }),
   }).execute()
 
-  /** An app whose access can be set: with login, and not the home page itself. */
-  const findApp = (id: unknown) => db.selectFrom('apps').select(['id', 'name', 'translations', 'access', 'listed', 'disabled_at'])
-    .where('id', '=', String(id)).where('id', '!=', config.clientId).where('login', '=', 1).executeTakeFirst()
+  /** Any app except the home page itself. */
+  const findApp = (id: unknown) => db.selectFrom('apps')
+    .select(['id', 'name', 'description', 'translations', 'privacy', 'login', 'access', 'listed', 'disabled_at'])
+    .where('id', '=', String(id)).where('id', '!=', config.clientId).executeTakeFirst()
+  type AppRow = NonNullable<Awaited<ReturnType<typeof findApp>>>
+
+  const textsOf = (app: AppRow): AppTexts => {
+    const inLocale = (locale: Locale) => localizeApps([app], locale)[0] ?? app
+    const each = (text: (a: AppRow) => string) => ({ pl: text(inLocale('pl')), en: text(inLocale('en')) })
+    return { name: each((a) => a.name), description: each((a) => a.description ?? ''), listed: app.listed !== 0 }
+  }
 
   const activeUser = async (id: string | undefined) => (id && UUID.test(id)
     ? db.selectFrom('users').select(['id', 'admin']).where('id', '=', uuidFromString(id)).where('disabled_at', 'is', null).executeTakeFirst()
@@ -88,13 +101,9 @@ export function adminRoutes({ config, db, auth, viewerOf }: Deps): Router {
     res.type('html').send(renderAdminApps(admin.locale, admin, apps))
   })
 
-  r.get('/apps/:id', async (req, res) => {
+  /** The page of one app; `texts` are values that could not be saved, so the administrator can correct them. */
+  const appPage = async (req: Request, app: AppRow, notice: AdminNotice | undefined, texts = textsOf(app)) => {
     const admin = adminOf(req)
-    const app = await findApp(req.params.id)
-    if (!app) {
-      res.redirect(303, '/admin/apps')
-      return
-    }
     const users = await db.selectFrom('app_access').innerJoin('users', 'users.id', 'app_access.user_id')
       .select(['users.id', 'users.name', 'users.email', 'users.disabled_at']).where('app_access.app_id', '=', app.id).orderBy('users.name').execute()
     const invites = await db.selectFrom('app_invites').select(['email', 'expires_at'])
@@ -103,13 +112,19 @@ export function adminRoutes({ config, db, auth, viewerOf }: Deps): Router {
       .where('disabled_at', 'is', null).where('admin', '=', 0)
       .where('id', 'not in', db.selectFrom('app_access').select('user_id').where('app_id', '=', app.id))
       .orderBy('name').limit(MAX_CHOICES).execute()
-    res.type('html').send(renderAdminApp(admin.locale, admin, {
-      id: app.id, name: localizeApps([app], admin.locale)[0]?.name ?? app.name,
+    return renderAdminApp(admin.locale, admin, {
+      id: app.id, name: localizeApps([app], admin.locale)[0]?.name ?? app.name, login: app.login !== 0, texts,
       access: app.access, listed: app.listed !== 0, disabled: app.disabled_at !== null,
       users: users.map((u) => ({ id: uuidToString(u.id), name: u.name, email: u.email, blocked: u.disabled_at !== null })),
       invites: invites.map((i) => ({ email: i.email, expires: i.expires_at })),
       others: others.map((u) => ({ id: uuidToString(u.id), name: u.name, email: u.email })),
-    }, csrf(admin), noticeOf(req)))
+    }, csrf(admin), notice)
+  }
+
+  r.get('/apps/:id', async (req, res) => {
+    const app = await findApp(req.params.id)
+    if (app) res.type('html').send(await appPage(req, app, noticeOf(req)))
+    else res.redirect(303, '/admin/apps')
   })
 
   r.get('/users', async (req, res) => {
@@ -137,7 +152,7 @@ export function adminRoutes({ config, db, auth, viewerOf }: Deps): Router {
 
   // --- changes: only from our own pages, with the CSRF token of this administrator
 
-  r.use(sameOriginPost(config.homeUrl), express.urlencoded({ extended: false, limit: '4kb' }), (req, res, next) => {
+  r.use(sameOriginPost(config.homeUrl), express.urlencoded({ extended: false, limit: '16kb' }), (req, res, next) => {
     if (req.method !== 'POST') {
       next()
       return
@@ -153,12 +168,48 @@ export function adminRoutes({ config, db, auth, viewerOf }: Deps): Router {
     return typeof value === 'string' ? value : undefined
   }
 
-  type AppRow = NonNullable<Awaited<ReturnType<typeof findApp>>>
-  /** A change of one app: runs it and goes back to the page of the app with the notice it returned. */
+  r.post('/apps/:id/texts', async (req, res) => {
+    const app = await findApp(req.params.id)
+    if (!app) {
+      res.redirect(303, '/admin/apps')
+      return
+    }
+    const text = (name: string) => (field(req, name) ?? '').replace(/\s+/g, ' ').trim()
+    const each = (name: string) => ({ pl: text(`${name}_pl`), en: text(`${name}_en`) })
+    const now: AppTexts = { name: each('name'), description: each('description'), listed: field(req, 'listed') === '1' }
+    const before = textsOf(app)
+
+    const fits = LOCALES.every((l) => now.name[l] && now.name[l].length <= APP_TEXT_MAX.name && now.description[l].length <= APP_TEXT_MAX.description)
+    const problem: AdminNotice | undefined = !fits || !now.description.pl !== !now.description.en ? 'badTexts'
+      // the privacy policy must describe every app on the home page
+      : now.listed && !before.listed && !app.privacy ? 'noPrivacy' : undefined
+    if (problem) {
+      res.status(400).type('html').send(await appPage(req, app, problem, now))
+      return
+    }
+
+    const changed = [
+      ...(['name', 'description'] as const).filter((key) => LOCALES.some((l) => now[key][l] !== before[key][l])),
+      ...(now.listed === before.listed ? [] : [now.listed ? 'listed' : 'unlisted']),
+    ]
+    if (changed.length) {
+      await db.transaction().execute(async (trx) => {
+        await trx.updateTable('apps').set({
+          ...appTextColumns({ name: now.name, description: now.description.pl ? now.description : undefined }), listed: now.listed,
+          // the policy does not show the description, so its date stays when nothing else changed
+          ...(changed.join() === 'description' ? { updated_at: sql<Date>`updated_at` } : {}),
+        }).where('id', '=', app.id).execute()
+        await audit(trx, req, { event: 'app.changed', appId: app.id, details: { changed: changed.join(', ') } })
+      })
+    }
+    res.redirect(303, `/admin/apps/${app.id}?notice=saved`)
+  })
+
+  /** A change of the access to one app: runs it and goes back to the page of the app with the notice it returned. */
   const appChange = (path: string, change: (req: Request, app: AppRow) => Promise<AdminNotice>) => {
     r.post(`/apps/:id/${path}`, async (req, res) => {
       const app = await findApp(req.params['id'])
-      res.redirect(303, app ? `/admin/apps/${app.id}?notice=${await change(req, app)}` : '/admin/apps')
+      res.redirect(303, app ? `/admin/apps/${app.id}?notice=${app.login ? await change(req, app) : 'refused'}` : '/admin/apps')
     })
   }
 

@@ -1,10 +1,10 @@
 import { APP_ACCESS, INVITE_DAYS, type AppAccess } from '@account-hub/db'
-import { translator, type Locale, type Translate } from '@account-hub/i18n'
+import { LOCALES, translator, type Locale, type Translate } from '@account-hub/i18n'
 import { html, type SafeHtml } from '@account-hub/web'
 import { header, view, type Viewer } from './pages.ts'
 
 /** The result of a change, shown at the top of the next page. */
-export type AdminNotice = 'saved' | 'granted' | 'invited' | 'badEmail' | 'notFound' | 'refused'
+export type AdminNotice = 'saved' | 'granted' | 'invited' | 'badEmail' | 'badTexts' | 'notFound' | 'refused' | 'noPrivacy'
 
 const notice = (t: Translate, kind: AdminNotice | undefined): SafeHtml => {
   if (!kind) return html``
@@ -39,13 +39,20 @@ const flags = (t: Translate, app: { listed: boolean; disabled: boolean }) => [
 export function renderAdminApps(locale: Locale, viewer: Viewer, apps: AdminAppRow[]): string {
   return adminPage(locale, viewer, 'apps', (t) => (apps.length ? html`<ul class="rows">${apps.map((app) => html`
 <li><span><strong>${app.name}</strong><span class="muted">${[app.login ? t(`adminAccess.${app.access}`) : t('admin.noLogin'), ...flags(t, app)].join(' · ')}</span></span>
-${app.login ? html`<a class="button secondary" href="/admin/apps/${app.id}" aria-label="${t('admin.permissionsOf', { name: app.name })}">${t('admin.permissions')}</a>` : html``}</li>`)}</ul>`
+<a class="button secondary" href="/admin/apps/${app.id}" aria-label="${t('admin.editOf', { name: app.name })}">${t('admin.edit')}</a></li>`)}</ul>`
     : html`<p class="muted">${t('home.noneAvailable')}</p>`))
 }
 
 type Person = { id: string; name: string; email: string }
+
+/** The longest name and description, as in the app file and the database. */
+export const APP_TEXT_MAX = { name: 100, description: 300 } as const
+
+/** What the panel can change on the home page tile of an app. */
+export type AppTexts = { name: Record<Locale, string>; description: Record<Locale, string>; listed: boolean }
+
 export type AdminAppView = {
-  id: string; name: string; access: AppAccess; listed: boolean; disabled: boolean
+  id: string; name: string; login: boolean; texts: AppTexts; access: AppAccess; listed: boolean; disabled: boolean
   users: (Person & { blocked: boolean })[]
   invites: { email: string; expires: Date }[]
   /** Users who can still be added. */
@@ -58,6 +65,26 @@ export function renderAdminApp(locale: Locale, viewer: Viewer, app: AdminAppView
   return adminPage(locale, viewer, 'apps', (t) => html`${notice(t, done)}
 <h2>${app.name}</h2>
 ${flags(t, app).length ? html`<p class="muted">${flags(t, app).join(' · ')}</p>` : html``}
+<section class="setting">
+<div><h2>${t('admin.textsTitle')}</h2><p class="muted">${t('admin.textsHelp')}</p></div>
+<form method="post" action="${path}/texts" class="stack">${token}${LOCALES.map((l) => html`
+<div><label for="name-${l}">${t('admin.appName')} (${t(`language.${l}`)})</label>
+<input type="text" id="name-${l}" name="name_${l}" lang="${l}" maxlength="${String(APP_TEXT_MAX.name)}" autocomplete="off" required value="${app.texts.name[l]}"></div>
+<div><label for="description-${l}">${t('admin.appDescription')} (${t(`language.${l}`)})</label>
+<textarea id="description-${l}" name="description_${l}" lang="${l}" rows="3" maxlength="${String(APP_TEXT_MAX.description)}">${app.texts.description[l]}</textarea></div>`)}
+<div><input type="checkbox" id="listed" name="listed" value="1" aria-describedby="listed-help"${app.texts.listed ? html` checked` : html``}> <label for="listed" class="inline">${t('admin.listed')}</label>
+<p class="muted" id="listed-help">${t('admin.listedHelp')}</p></div>
+<div><button type="submit">${t('settings.save')}</button></div>
+</form>
+</section>
+${app.login ? accessSections(t, locale, app, csrf) : html``}`)
+}
+
+/** Who may use the app; an app without login is open to everyone. */
+function accessSections(t: Translate, locale: Locale, app: AdminAppView, csrf: string): SafeHtml {
+  const path = `/admin/apps/${app.id}`
+  const token = html`<input type="hidden" name="csrf" value="${csrf}">`
+  return html`
 <section class="setting">
 <div><h2>${t('admin.whoTitle')}</h2><p class="muted">${t('admin.whoHelp')}</p></div>
 <form method="post" action="${path}/access">${token}
@@ -87,7 +114,7 @@ ${app.users.length || app.invites.length ? html`<ul class="rows">${app.users.map
 <li><span><strong>${u.name}</strong><span class="muted">${u.email}${u.blocked ? ` · ${t('adminState.blocked')}` : ''}</span></span>${button(`${path}/revoke`, csrf, { user: u.id }, t('admin.remove'), t('admin.removeOf', { name: u.name }), 'danger')}</li>`)}${app.invites.map((i) => html`
 <li><span><strong>${i.email}</strong><span class="muted">${t('admin.waiting', { date: day(locale, i.expires) })}</span></span>${button(`${path}/uninvite`, csrf, { email: i.email }, t('admin.remove'), t('admin.removeOf', { name: i.email }), 'danger')}</li>`)}</ul>`
     : html`<p class="muted">${t('admin.nobody')}</p>`}
-</section>`)
+</section>`
 }
 
 export type AdminUserRow = Person & { admin: boolean; lastLogin: Date | null; state: 'active' | 'blocked' | 'deleting'; apps: string[] }

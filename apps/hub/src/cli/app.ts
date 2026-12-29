@@ -1,5 +1,7 @@
 // npm run app -- <command>. Manages the projects (OIDC clients) of the hub. Run it where the database is.
-//   add <file.json> [--update]   add a project from a file, or change an existing one
+//   add <file.json> [--update [--texts]]
+//                                add a project from a file, or change an existing one; an update keeps the name,
+//                                description and "listed" (see the administrator panel) unless --texts is given
 //   list                         show projects, their key ids and number of users ("no login" for apps without login)
 //   import-users <app-id> <users.json> <result.json> [--dry-run]
 //                                create hub accounts for the users of a project that had its own Google login;
@@ -13,7 +15,7 @@ import { createDb, dbConfigFromEnv, loadEnv, setAdmin } from '@account-hub/db'
 import { generateAppKey, listApps, parseAppSpec, saveApp } from '../apps.ts'
 import { importUsers, parseImport } from '../import-users.ts'
 
-const USAGE = 'Usage: app add <file.json> [--update] | app list | app admin list | app admin add|remove <email> | app keygen <app-id>'
+const USAGE = 'Usage: app add <file.json> [--update [--texts]] | app list | app admin list | app admin add|remove <email> | app keygen <app-id>'
   + ' | app import-users <app-id> <users.json> <result.json> [--dry-run]'
 
 async function main(args: string[]): Promise<number> {
@@ -78,14 +80,17 @@ async function main(args: string[]): Promise<number> {
       return 0
     }
     const file = rest.find((a) => !a.startsWith('--'))
-    const unknown = rest.filter((a) => a.startsWith('--') && a !== '--update')
-    if (!file || unknown.length) {
+    const unknown = rest.filter((a) => a.startsWith('--') && a !== '--update' && a !== '--texts')
+    const update = rest.includes('--update')
+    const texts = rest.includes('--texts')
+    if (!file || unknown.length || (texts && !update)) {
       console.error(USAGE)
       return 2
     }
     const spec = parseAppSpec(readFileSync(file, 'utf8'))
-    const done = await saveApp(db, spec, { update: rest.includes('--update') })
+    const done = await saveApp(db, spec, { update, texts })
     console.log(`App "${spec.id}" ${done}.`)
+    if (update && !texts) console.log('The name, description and "listed" were kept. Use --texts to take them from the file.')
     return 0
   } finally {
     await db.destroy()

@@ -77,6 +77,9 @@ node app.js add rozliczka.json --update   # later changes: URLs, keys, privacy t
 node app.js list                          # check: "rozliczka  active"
 ```
 
+`--update` keeps the name, description and `listed`: an administrator changes them at `https://pepelke.com/admin`
+(Apps → Edit). To take them from the file too, add `--texts`.
+
 The privacy text appears at `https://pepelke.com/prywatnosc#app-rozliczka` at once. Link to it from the
 project's own pages.
 
@@ -136,7 +139,7 @@ Authorization: `Bearer <JWT>` signed with the project key (ES256), `iss` = `sub`
 ## Limited access
 
 An app with login can be open to everyone, only to administrators, or to selected people. An administrator
-sets this at `https://pepelke.com/admin` (Apps → Permissions) and picks the people there: users who have
+sets this at `https://pepelke.com/admin` (Apps → Edit) and picks the people there: users who have
 logged in before, or email addresses that get access at their first login (within 90 days).
 
 - The hub refuses the login of everybody else, also with single sign-on, and shows "No access to this app".

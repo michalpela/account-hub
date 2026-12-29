@@ -402,6 +402,107 @@ describe('administrator panel', () => {
     expect((await boss.submit(`${HOME}/admin/users/${id}/unblock`, { csrf })).url).toContain('notice=notFound')
   })
 
+  describe('name and description', () => {
+    const demoRow = () => db.selectFrom('apps').selectAll().where('id', '=', 'demo').executeTakeFirstOrThrow()
+    const texts = { name_pl: 'Aplikacja', name_en: 'The app', description_pl: 'Opis po polsku', description_en: 'English text' }
+    const changes = async () => (await db.selectFrom('audit_log').select('details').where('event', '=', 'app.changed').orderBy('id').execute())
+      .map((e) => (JSON.parse(e.details ?? '') as { changed: string }).changed)
+    beforeEach(async () => {
+      await db.deleteFrom('apps').where('id', '=', 'pdf').execute()
+      await db.updateTable('apps').set({
+        name: 'Demo app', description: null, translations: null, listed: true, updated_at: new Date('2027-03-01T12:00:00Z'),
+        privacy: JSON.stringify({ pl: 'Opis prywatności aplikacji demo.', en: 'Privacy text of the demo app.' }),
+      }).where('id', '=', 'demo').execute()
+    })
+
+    it('are changed in both languages, shown on the home page and written to the audit log', async () => {
+      const boss = await admin()
+      const { page } = await boss.open(PANEL)
+      expect(Browser.form(page, /\/texts$/).fields).toMatchObject({ name_pl: 'Demo app', name_en: 'Demo app', description_pl: '', listed: '1' })
+      const saved = await boss.send(page, '/texts', { ...texts, description_en: ' English\r\n text ' })
+      expect(saved.at).toBe(`${PANEL}?notice=saved`)
+      expect(Browser.form(saved.page, /\/texts$/).fields).toMatchObject(texts)
+      expect(await demoRow()).toMatchObject({ name: 'Aplikacja', description: 'Opis po polsku', access: 'selected', listed: 1 })
+      const home = (await boss.open(`${HOME}/`)).page
+      expect(home).toContain('<strong>The app</strong><span class="muted">English text</span>')
+      await boss.send(saved.page, '/texts') // nothing changed, so nothing is logged
+      await boss.send(saved.page, '/texts', { description_pl: '', description_en: '' })
+      expect((await demoRow()).description).toBeNull()
+      expect(await changes()).toEqual(['name, description', 'description'])
+    })
+
+    it('move the date of the privacy policy only when the policy changes', async () => {
+      const boss = await admin()
+      const { page } = await boss.open(PANEL)
+      const before = (await demoRow()).updated_at
+      const { page: next } = await boss.send(page, '/texts', { description_pl: 'Opis', description_en: 'Text' })
+      expect((await demoRow()).updated_at).toEqual(before)
+      await boss.send(next, '/texts', { name_en: 'Other' })
+      expect((await demoRow()).updated_at).not.toEqual(before)
+    })
+
+    it('are not saved when they are wrong, and the form keeps what was typed', async () => {
+      const boss = await admin()
+      const { page } = await boss.open(PANEL)
+      for (const bad of [{ name_en: ' ' }, { description_en: '' }, { name_pl: 'x'.repeat(101) }, { description_pl: 'x'.repeat(301) }]) {
+        const res = await boss.send(page, '/texts', { ...texts, ...bad })
+        expect(res.status, JSON.stringify(bad)).toBe(400)
+        expect(res.page).toContain('Not saved. Enter the name in both languages')
+      }
+      expect((await boss.send(page, '/texts', { ...texts, description_en: '' })).page).toContain('>Opis po polsku</textarea>')
+      expect(await demoRow()).toMatchObject({ name: 'Demo app', description: null })
+      // the longest texts fit in the request, also with letters that take the most space in it
+      const long = { name_pl: 'ł'.repeat(100), name_en: '漢'.repeat(100), description_pl: '漢'.repeat(300), description_en: '漢'.repeat(300) }
+      expect((await boss.send(page, '/texts', long)).at).toContain('notice=saved')
+      expect(await changes()).toHaveLength(1)
+    })
+
+    it('hide an app from the home page, and show it only with a privacy text', async () => {
+      const boss = await admin()
+      const { page } = await boss.open(PANEL)
+      const { csrf = '' } = Browser.form(page, /\/texts$/).fields
+      const hidden = await boss.submit(`${PANEL}/texts`, { csrf, name_pl: 'Demo app', name_en: 'Demo app' })
+      expect(await hidden.response.text()).toContain('not on the list of apps')
+      expect((await boss.open(`${HOME}/`)).page).not.toContain('Demo app')
+      await db.updateTable('apps').set({ privacy: null }).where('id', '=', 'demo').execute()
+      expect((await boss.send(page, '/texts')).page).toContain('needs a privacy text')
+      expect((await demoRow()).listed).toBe(0)
+      await db.updateTable('apps').set({ privacy: '{"pl":"x","en":"x"}' }).where('id', '=', 'demo').execute()
+      await boss.send(page, '/texts')
+      expect((await demoRow()).listed).toBe(1)
+      expect(await changes()).toEqual(['unlisted', 'listed'])
+    })
+
+    it('can be changed for an app without login, but its access cannot', async () => {
+      await saveApp(db, parseAppSpec(JSON.stringify({
+        id: 'pdf', name: 'PDF', url: 'https://pdf.test/', login: false, privacy: { pl: 'PDF działa w przeglądarce.', en: 'PDF works in the browser.' },
+      })))
+      const boss = await admin()
+      expect((await boss.open(`${HOME}/admin/apps`)).page).toContain('href="/admin/apps/pdf"')
+      const { page } = await boss.open(`${HOME}/admin/apps/pdf`)
+      expect(page).not.toContain('/admin/apps/pdf/access')
+      expect((await boss.send(page, '/texts', texts)).at).toContain('notice=saved')
+      const { csrf = '' } = Browser.form(page, /\/texts$/).fields
+      expect((await boss.submit(`${HOME}/admin/apps/pdf/access`, { csrf, access: 'admins' })).url).toContain('notice=refused')
+      expect(await db.selectFrom('apps').selectAll().where('id', '=', 'pdf').executeTakeFirstOrThrow()).toMatchObject({ name: 'Aplikacja', access: 'everyone' })
+      await db.deleteFrom('apps').where('id', '=', 'pdf').execute()
+    })
+
+    it('need the token, are escaped, and cannot be changed for the home page', async () => {
+      const boss = await admin()
+      expect((await boss.submit(`${PANEL}/texts`, texts)).response.status).toBe(403)
+      const { page } = await boss.open(PANEL)
+      const evil = '</textarea><script>x</script>'
+      const res = await boss.send(page, '/texts', { ...texts, name_en: '"><script>x', description_en: evil })
+      expect(res.at).toContain('notice=saved')
+      expect(res.page).not.toContain('<script>x')
+      expect((await boss.open(`${HOME}/`)).page).not.toContain('<script>x')
+      const { csrf = '' } = Browser.form(page, /\/texts$/).fields
+      expect((await boss.submit(`${HOME}/admin/apps/home/texts`, { csrf, ...texts })).url).toBe(`${HOME}/admin/apps`)
+      expect((await db.selectFrom('apps').select('name').where('id', '=', 'home').executeTakeFirstOrThrow()).name).toBe('pepelke.com')
+    })
+  })
+
   it('escapes names of users', async () => {
     const boss = await admin()
     await person('ala@gmail.test')

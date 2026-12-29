@@ -197,6 +197,7 @@ export class Browser {
         if (!name || (/type="(checkbox|radio)"/.test(tag) && !/\schecked/.test(tag))) continue
         fields[name] = value
       }
+      for (const [, name = '', value = ''] of inner.matchAll(/<textarea[^>]*name="([^"]+)"[^>]*>([^<]*)<\/textarea>/g)) fields[name] = value
       return { action: formAction, fields }
     }
     throw new Error(`No form posting to ${String(action)}`)

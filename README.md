@@ -49,8 +49,11 @@ The full guide for project authors: [docs/connecting-a-project.md](docs/connecti
 npm run app -- keygen rozliczka        # prints the private key for the project .env and the public key
 npm run app -- add rozliczka.json      # see apps/hub/examples/app.example.json
 npm run app -- add rozliczka.json --update   # change settings, add or remove a key
+npm run app -- add rozliczka.json --update --texts   # also the name, description and "listed"
 npm run app -- list
 ```
+
+`--update` keeps the name, description and `listed`, because they can be changed in the administrator panel.
 
 On the server the same commands are `node app.js ...` in the hub folder.
 
@@ -64,9 +67,10 @@ the app stores and why. The privacy policy at `pepelke.com/prywatnosc` shows it 
 
 ## Administrators and limited access
 
-An administrator has a panel at `pepelke.com/admin`: who may use which app (everyone, only administrators,
+An administrator has a panel at `pepelke.com/admin`: the name and description of each app and whether the home
+page shows it, who may use which app (everyone, only administrators,
 selected people), invites by email address, and blocking users. It asks for a new Google login after 30 minutes, and
-every change is written to the audit log. Keys, login addresses and the administrator role can be changed only
+every change is written to the audit log. Keys, app and login addresses, privacy texts and the administrator role can be changed only
 on the command line, so a stolen session cannot change them:
 
 ```sh

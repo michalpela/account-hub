@@ -172,10 +172,11 @@ fieldset p { margin: 0 0 .6rem; }
 label { display: block; font-weight: 600; margin-bottom: .35rem; }
 label.inline { display: inline; font-weight: 400; }
 input[type="checkbox"], input[type="radio"] { width: 1.25rem; height: 1.25rem; vertical-align: middle; accent-color: var(--accent); }
-select, input[type="email"], input[type="search"] {
+select, textarea, input[type="text"], input[type="email"], input[type="search"] {
   width: 100%; min-height: 2.75rem; font: inherit; padding: .5rem; border-radius: .5rem;
   border: 1px solid var(--muted); background: var(--card); color: var(--text);
 }
+textarea { display: block; resize: vertical; }
 dl { display: grid; grid-template-columns: 1fr; gap: .1rem; margin: 0 0 1rem; }
 dt { color: var(--muted); font-size: .9rem; }
 dd { margin: 0 0 .5rem; overflow-wrap: anywhere; }

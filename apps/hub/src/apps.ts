@@ -1,4 +1,4 @@
-import { APP_ACCESS, type App, type AppAccess, type AppTranslations, type Db } from '@account-hub/db'
+import { APP_ACCESS, appTextColumns, type App, type AppAccess, type Db } from '@account-hub/db'
 import { exportJWK, generateKeyPair, type JWK } from 'jose'
 import { z } from 'zod'
 
@@ -128,16 +128,13 @@ export function parseAppSpec(text: string): AppSpec {
   return result.data
 }
 
+/** What the administrator panel can change too. */
+const panelColumns = (spec: AppSpec) => ({
+  ...appTextColumns({ name: spec.name, description: spec.description }), listed: spec.listed,
+})
+
 function row(spec: AppSpec) {
-  const { name, description } = spec
-  const translations: AppTranslations = {
-    ...(typeof name === 'object' ? { name } : {}), ...(typeof description === 'object' ? { description } : {}),
-  }
   return {
-    // the plain columns are always filled in too; the home page takes the language it needs from translations
-    name: typeof name === 'object' ? name.pl : name,
-    description: (typeof description === 'object' ? description.pl : description) ?? null,
-    translations: Object.keys(translations).length ? JSON.stringify(translations) : null,
     privacy: spec.privacy ? JSON.stringify(spec.privacy) : null,
     url: spec.url,
     login: spec.login,
@@ -148,15 +145,18 @@ function row(spec: AppSpec) {
     jwks: JSON.stringify(spec.jwks ?? { keys: [] }),
     scopes: (spec.scopes ?? []).join(' '),
     delete_url: spec.delete_url ?? null,
-    listed: spec.listed,
   }
 }
 
-/** Adds an app, or with `update` replaces the settings of an existing one. Returns what happened. */
-export async function saveApp(db: Db, spec: AppSpec, { update = false } = {}): Promise<'added' | 'updated'> {
+/**
+ * Adds an app, or with `update` replaces the settings of an existing one. Returns what happened.
+ * An update keeps the name, description and `listed`, which may have been changed in the administrator panel;
+ * with `texts` it takes them from the file too.
+ */
+export async function saveApp(db: Db, spec: AppSpec, { update = false, texts = false } = {}): Promise<'added' | 'updated'> {
   return db.transaction().execute(async (trx) => {
     // the lock keeps new users of the app out until the change is saved
-    const existing = await trx.selectFrom('apps').select(['id', 'login', 'access', 'disabled_at']).where('id', '=', spec.id).forUpdate().executeTakeFirst()
+    const existing = await trx.selectFrom('apps').select(['id', 'login', 'access', 'listed', 'disabled_at']).where('id', '=', spec.id).forUpdate().executeTakeFirst()
     if (existing && !update) throw new Error(`App "${spec.id}" already exists; use --update to change it`)
     if (!existing && update) throw new Error(`App "${spec.id}" does not exist; leave out --update to add it`)
     if (existing?.login && !spec.login && await hasUsers(trx, spec.id)) {
@@ -168,10 +168,14 @@ export async function saveApp(db: Db, spec: AppSpec, { update = false } = {}): P
     }
     const disabledAt = spec.disabled ? (existing?.disabled_at ?? new Date()) : null
     if (existing) {
-      await trx.updateTable('apps').set({ ...row(spec), disabled_at: disabledAt }).where('id', '=', spec.id).execute()
+      // the file may say "listed": false while the panel shows the app on the home page
+      if (!texts && existing.listed && !spec.privacy) {
+        throw new Error(`App "${spec.id}" is shown on the home page, so "privacy" is required`)
+      }
+      await trx.updateTable('apps').set({ ...row(spec), ...(texts ? panelColumns(spec) : {}), disabled_at: disabledAt }).where('id', '=', spec.id).execute()
       return 'updated'
     }
-    await trx.insertInto('apps').values({ id: spec.id, ...row(spec), disabled_at: disabledAt }).execute()
+    await trx.insertInto('apps').values({ id: spec.id, ...row(spec), ...panelColumns(spec), disabled_at: disabledAt }).execute()
     return 'added'
   })
 }

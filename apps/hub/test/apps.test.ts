@@ -187,10 +187,23 @@ describe('saving apps', () => {
     await saveApp(db, parseAppSpec(spec({ name, description: 'x'.repeat(300) })))
     expect(await saved()).toEqual({ name: 'Rozliczka', description: 'x'.repeat(300), translations: { name } })
     const description = { pl: 'Wspólne wydatki', en: 'Shared expenses' }
-    await saveApp(db, parseAppSpec(spec({ description })), { update: true })
+    await saveApp(db, parseAppSpec(spec({ description })), { update: true, texts: true })
     expect(await saved()).toEqual({ name: 'Rozliczka', description: 'Wspólne wydatki', translations: { description } })
-    await saveApp(db, parseAppSpec(spec()), { update: true })
+    await saveApp(db, parseAppSpec(spec()), { update: true, texts: true })
     expect(await saved()).toEqual({ name: 'Rozliczka', description: null, translations: null })
+  })
+
+  it('keeps the name, description and "listed" in an update without "texts", because the panel can change them', async () => {
+    const texts = { name: 'From the panel', description: 'Also from the panel', translations: null, listed: 1 }
+    await saveApp(db, parseAppSpec(spec()))
+    await db.updateTable('apps').set({ ...texts, listed: true }).execute()
+    const url = 'https://rozliczka.pepelke.com/new'
+    await saveApp(db, parseAppSpec(spec({ description: 'From the file', listed: false, url })), { update: true })
+    expect(await db.selectFrom('apps').selectAll().executeTakeFirstOrThrow()).toMatchObject({ ...texts, url })
+    // a file for an unlisted app needs no privacy text, but the app is listed now
+    await expect(saveApp(db, parseAppSpec(spec({ listed: false, privacy: undefined })), { update: true })).rejects.toThrow('"privacy" is required')
+    await saveApp(db, parseAppSpec(spec({ listed: false, privacy: undefined })), { update: true, texts: true })
+    expect(await db.selectFrom('apps').selectAll().executeTakeFirstOrThrow()).toMatchObject({ name: 'Rozliczka', listed: 0, privacy: null })
   })
 
   it('sets the access from the file, but an update without it keeps the choice from the panel', async () => {
@@ -277,6 +290,13 @@ describe('app command', () => {
     expect(run('add', file)).toContain('App "rozliczka" added.')
     // settings from the environment win over .env, so this went to the test database
     expect(await db.selectFrom('apps').select('id').execute()).toEqual([{ id: 'rozliczka' }])
+    writeFileSync(file, spec({ name: 'New name' }))
+    const name = async () => (await db.selectFrom('apps').select('name').executeTakeFirstOrThrow()).name
+    expect(run('add', file, '--update')).toContain('Use --texts')
+    expect(await name()).toBe('Rozliczka')
+    expect(run('add', file, '--update', '--texts')).not.toContain('Use --texts')
+    expect(await name()).toBe('New name')
+    expect(() => run('add', file, '--texts')).toThrow(/Usage/)
     expect(run('list')).toMatch(/^rozliczka\tactive\t0 users\thttps:\/\/rozliczka\.pepelke\.com\//m)
   })
 
