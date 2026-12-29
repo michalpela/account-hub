@@ -6,6 +6,6 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "i18next": "27.2.16"
+    "i18next": "27.2.17"
   }
 }
