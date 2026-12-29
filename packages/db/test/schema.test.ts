@@ -44,6 +44,7 @@ describe('connection', () => {
 
 describe('migrations', () => {
   it('go down and up again without errors', async () => {
+    expect(await migrateDown(db)).toEqual(['- 0012_app_icons'])
     expect(await migrateDown(db)).toEqual(['- 0011_app_access'])
     expect(await migrateDown(db)).toEqual(['- 0010_app_translations'])
     expect(await migrateDown(db)).toEqual(['- 0009_app_login'])
@@ -55,14 +56,14 @@ describe('migrations', () => {
     expect(await migrateDown(db)).toEqual(['- 0003_members_api'])
     expect(await migrateDown(db)).toEqual(['- 0002_google_logins'])
     expect(await migrateDown(db)).toEqual(['- 0001_initial'])
-    expect(await migrateToLatest(db)).toEqual(['+ 0001_initial', '+ 0002_google_logins', '+ 0003_members_api', '+ 0004_home_sessions', '+ 0005_account_deletion', '+ 0006_app_privacy', '+ 0007_session_id_token', '+ 0008_user_given_name', '+ 0009_app_login', '+ 0010_app_translations', '+ 0011_app_access'])
+    expect(await migrateToLatest(db)).toEqual(['+ 0001_initial', '+ 0002_google_logins', '+ 0003_members_api', '+ 0004_home_sessions', '+ 0005_account_deletion', '+ 0006_app_privacy', '+ 0007_session_id_token', '+ 0008_user_given_name', '+ 0009_app_login', '+ 0010_app_translations', '+ 0011_app_access', '+ 0012_app_icons'])
     expect(await migrateToLatest(db)).toEqual([])
   }, 30_000) // every migration twice: slow on a busy computer
 
   it('keep the apps from before the login column as apps with login', async () => {
-    for (let i = 0; i < 3; i++) await migrateDown(db)
+    for (let i = 0; i < 4; i++) await migrateDown(db)
     await db.insertInto('apps').values(app()).execute()
-    expect(await migrateToLatest(db)).toEqual(['+ 0009_app_login', '+ 0010_app_translations', '+ 0011_app_access'])
+    expect(await migrateToLatest(db)).toEqual(['+ 0009_app_login', '+ 0010_app_translations', '+ 0011_app_access', '+ 0012_app_icons'])
     expect((await db.selectFrom('apps').select(['login', 'access']).executeTakeFirstOrThrow())).toEqual({ login: 1, access: 'everyone' })
   }, 30_000)
 })

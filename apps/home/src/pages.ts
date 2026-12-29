@@ -6,7 +6,7 @@ import { html, logo, page, themeButton, type PageOptions, type SafeHtml } from '
 export const view = (options: Omit<PageOptions, 'footer'>) =>
   page({ ...options, footer: html`<a href="/prywatnosc">${options.t('privacy.link')}</a>` })
 
-export type AppItem = { id: string; name: string; description: string | null; url: string }
+export type AppItem = { id: string; name: string; description: string | null; url: string; /** Hash of the picture. */ icon: string | null }
 export type Viewer = { name: string; firstName: string; email: string; admin: boolean; locale: Locale }
 
 // the logout form needs no token: auth-client accepts the post only from this site (Origin check)
@@ -18,15 +18,21 @@ export function header(t: Translate, viewer: Viewer | undefined): SafeHtml {
   return html`<a href="/" class="brand">${logo(t('common.siteName'))}</a>${nav}`
 }
 
+/** The icon, name and description of an app; without an icon the first letter of the name. Decoration, so no alt text. */
+const appInfo = ({ name, description, icon }: AppItem) => html`<div class="app">${icon
+  ? html`<img class="app-icon" src="/app-icons/${icon}.png" alt="" width="48" height="48">`
+  : html`<span class="app-icon" aria-hidden="true">${(Array.from(name)[0] ?? '').toUpperCase()}</span>`}
+<div><strong>${name}</strong>${description ? html`<span class="muted">${description}</span>` : html``}</div></div>`
+
 const appList = (t: Translate, apps: AppItem[], action: 'open' | 'start') => html`<ul class="apps">${apps.map((app) => html`
-<li><span><strong>${app.name}</strong>${app.description ? html`<span class="muted">${app.description}</span>` : html``}</span>
+<li>${appInfo(app)}
 <a class="button${action === 'start' ? ' secondary' : ''}" href="${app.url}">${t(action === 'open' ? 'home.open' : 'home.start')}</a></li>`)}</ul>`
 
 // these apps are separate sites, so they open in a new tab and say so (U+FE0E: a plain arrow, not an emoji);
 // they may have no link to our privacy policy, so the link is here
 const noLoginSection = (t: Translate, apps: AppItem[]) => (apps.length ? html`<h2>${t('home.noLogin')}</h2>
 <ul class="apps">${apps.map((app) => html`
-<li><span><strong>${app.name}</strong>${app.description ? html`<span class="muted">${app.description}</span>` : html``}</span>
+<li>${appInfo(app)}
 <div class="new-tab"><a class="button" href="${app.url}" target="_blank" rel="noopener" aria-describedby="new-tab-${app.id}">${t('home.open')} <span class="arrow" aria-hidden="true">↗\uFE0E</span></a>
 <small id="new-tab-${app.id}">${t('home.newTab')}</small>
 <a class="privacy" href="/prywatnosc#app-${app.id}" aria-label="${t('home.privacyOf', { name: app.name })}">${t('home.privacy')}</a></div></li>`)}</ul>` : html``)

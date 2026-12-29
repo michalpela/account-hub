@@ -10,6 +10,7 @@ import * as m0008 from './0008_user_given_name.ts'
 import * as m0009 from './0009_app_login.ts'
 import * as m0010 from './0010_app_translations.ts'
 import * as m0011 from './0011_app_access.ts'
+import * as m0012 from './0012_app_icons.ts'
 
 // A static list instead of reading a folder: after the esbuild bundle the migration files are not on disk.
 const migrations: Record<string, Migration> = {
@@ -24,6 +25,7 @@ const migrations: Record<string, Migration> = {
   '0009_app_login': m0009,
   '0010_app_translations': m0010,
   '0011_app_access': m0011,
+  '0012_app_icons': m0012,
 }
 
 export const migrationProvider: MigrationProvider = {

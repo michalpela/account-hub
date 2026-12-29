@@ -72,6 +72,17 @@ export interface AppInvitesTable {
   expires_at: Date
 }
 
+/** A copy of the icon of an app, shown on the home page. */
+export interface AppIconsTable {
+  app_id: string
+  /** Where the copy was downloaded from. */
+  url: string
+  /** Of the picture; part of its address on the home page, so browsers can keep it for good. */
+  hash: string
+  png: Buffer
+  updated_at: UpdatedAt
+}
+
 export interface OidcStoreTable {
   model: string
   id_hash: Buffer
@@ -153,6 +164,7 @@ export interface Database {
   user_apps: UserAppsTable
   app_access: AppAccessTable
   app_invites: AppInvitesTable
+  app_icons: AppIconsTable
   oidc_store: OidcStoreTable
   rate_limits: RateLimitsTable
   deletion_jobs: DeletionJobsTable
