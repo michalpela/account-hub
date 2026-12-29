@@ -53,6 +53,8 @@ const common = {
   /** What the app stores and why, in Polish and English. Shown in the privacy policy. */
   privacy: z.object({ pl: PrivacyText, en: PrivacyText }).strict().optional(),
   url: SafeUrl,
+  /** A square PNG on the app's own site; the hub keeps a copy for the home page. */
+  icon: SafeUrl.optional(),
   listed: z.boolean().default(true),
   disabled: z.boolean().default(false),
 }
@@ -61,6 +63,10 @@ const hasPrivacy = (spec: { listed: boolean; privacy?: unknown }) => !spec.liste
 const PRIVACY_MISSING = {
   path: ['privacy'], error: 'is required for a listed app: {"pl": "...", "en": "..."} saying what the app stores and why',
 }
+
+const iconOnOwnSite = (spec: { url: string; icon?: string | undefined }) =>
+  !spec.icon || (URL.canParse(spec.url) && URL.canParse(spec.icon) && new URL(spec.icon).origin === new URL(spec.url).origin)
+const ICON_ELSEWHERE = { path: ['icon'], error: 'must be on the same site as "url"' }
 
 /** An app that logs its users in with the hub (an OIDC client). */
 const LoginAppSpec = z.object({
@@ -93,7 +99,7 @@ const LoginAppSpec = z.object({
   scopes: z.array(z.enum(SCOPES)).refine((s) => s.includes('openid'), 'must include openid')
     .refine((s) => new Set(s).size === s.length, 'has duplicates').default(['openid', 'profile', 'email']),
   delete_url: SafeUrl.optional(),
-}).strict().refine(hasPrivacy, PRIVACY_MISSING)
+}).strict().refine(hasPrivacy, PRIVACY_MISSING).refine(iconOnOwnSite, ICON_ELSEWHERE)
 
 const NotWithoutLogin = z.never('is not allowed with "login": false').optional()
 
@@ -107,7 +113,7 @@ const NoLoginAppSpec = z.object({
   jwks: NotWithoutLogin,
   scopes: NotWithoutLogin,
   delete_url: NotWithoutLogin,
-}).strict().refine(hasPrivacy, PRIVACY_MISSING)
+}).strict().refine(hasPrivacy, PRIVACY_MISSING).refine(iconOnOwnSite, ICON_ELSEWHERE)
 
 export type AppSpec = z.output<typeof LoginAppSpec> | z.output<typeof NoLoginAppSpec>
 

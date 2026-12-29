@@ -5,8 +5,9 @@ import { uuidFromString, type Db } from '@account-hub/db'
 import { AUTOSUBMIT_SCRIPT, silentLogger } from '@account-hub/web'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { generateAppKey, parseAppSpec, saveApp } from '../../hub/src/apps.ts'
+import { saveIcon } from '../../hub/src/icons.ts'
 import { proxyFetch } from '../../hub/test/fake-google.ts'
-import { Browser, freshDb, ISSUER, startHub, type TestHub } from '../../hub/test/helpers.ts'
+import { Browser, freshDb, ISSUER, pngOf, startHub, type TestHub } from '../../hub/test/helpers.ts'
 import { createHomeApp } from '../src/app.ts'
 import { homeConfigFromEnv } from '../src/config.ts'
 
@@ -170,6 +171,19 @@ describe('home page', () => {
     expect(page.match(/#app-/g)).toHaveLength(1)
     expect(await text(b, `${HOME}/prywatnosc`)).toContain('<section id="app-pdf">')
     expect(await text(browser({ 'accept-language': 'en' }), `${HOME}/`)).toContain('aria-label="Privacy: PDF &lt;x&gt;">Privacy</a>')
+  })
+
+  it('shows the icon of an app from our own address, or the first letter of its name', async () => {
+    await addNoLoginApp('pdf', 'PDF')
+    await addListedApp('slots', 'żetony')
+    await saveIcon(db, 'pdf', 'https://pdf.test/icon.png', { fetch: () => Promise.resolve(new Response(new Uint8Array(pngOf(192)))) })
+    const page = await text(browser(), `${HOME}/`)
+    expect(page).toContain('<span class="app-icon" aria-hidden="true">Ż</span>')
+    const src = /<img class="app-icon" src="(\/app-icons\/[0-9a-f]{32}\.png)" alt=""/.exec(page)?.[1] ?? ''
+    const icon = await browser().request(`${HOME}${src}`)
+    expect([icon.status, icon.headers.get('content-type'), icon.headers.get('cache-control')]).toEqual([200, 'image/png', 'public, max-age=31536000, immutable'])
+    expect(Buffer.from(await icon.arrayBuffer())).toEqual(pngOf(192))
+    expect((await browser().request(`${HOME}/app-icons/${'0'.repeat(32)}.png`)).status).toBe(404)
   })
 
   it('leaves out the section when there are no apps without login', async () => {

@@ -143,7 +143,13 @@ form { margin: 0; }
   margin: 0; padding: .85rem 0; border-top: 1px solid var(--line);
 }
 .apps li:first-child { border-top: 0; }
-.apps li > span { flex: 1 1 12rem; min-width: 0; }
+.app { flex: 1 1 14rem; min-width: 0; display: flex; align-items: center; gap: .85rem; }
+.app > div { min-width: 0; }
+.app .muted { display: block; line-height: 1.4; }
+.app-icon {
+  flex: 0 0 auto; display: flex; justify-content: center; align-items: center; width: 3rem; height: 3rem; border-radius: .7rem;
+  background: var(--notice); color: var(--accent); font-size: 1.35rem; font-weight: 700; user-select: none;
+}
 .apps strong { display: block; overflow-wrap: anywhere; }
 .apps .button { flex: 0 0 auto; }
 /* a button that opens a new tab, with a short note under it */
@@ -214,7 +220,7 @@ section[id] { scroll-margin-top: 4.5rem; }
     flex-direction: column; align-items: stretch; justify-content: space-between; gap: 1rem;
     padding: 1.25rem; border: 1px solid var(--line); border-radius: var(--radius);
   }
-  .apps li > span { flex: 0 0 auto; }
+  .app { flex: 0 0 auto; }
   .apps .button { align-self: flex-start; }
   /* settings in two equal halves: the title and help on the left, the controls on the right */
   .setting, .setting.danger {

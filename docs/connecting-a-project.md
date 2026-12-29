@@ -52,6 +52,7 @@ See [`apps/hub/examples/app.example.json`](../apps/hub/examples/app.example.json
 | `name` | yes | shown on the home page and in the privacy policy, at most 100 characters |
 | `description` | no | one line on the home page list, for example `Shared expenses` or `Demo game · 18+`, at most 300 characters |
 | `url` | yes | the project's start page |
+| `icon` | no | a square PNG on the project's own site, 96–1024 pixels and at most 200 KB, for example the 192×192 PWA icon; without it the home page shows the first letter of the name |
 | `login` | no | default `true`. `false` for an [app without login](#apps-without-login) |
 | `redirect_uris` | yes | `https://<project>/auth/callback` with `auth-client`; exact match, https only |
 | `post_logout_redirect_uris` | no, but needed to come back after logout | where the hub sends the user after logout, usually the start page |
@@ -79,6 +80,10 @@ node app.js list                          # check: "rozliczka  active"
 
 `--update` keeps the name, description and `listed`: an administrator changes them at `https://pepelke.com/admin`
 (Apps → Edit). To take them from the file too, add `--texts`.
+
+The hub downloads the `icon` when this command runs and keeps a copy for the home page. After the icon of the project
+changes, run the command with `--update` again; the hub does not have to be deployed. If the download fails, the
+command says so, the rest is saved and the old icon stays. An update of a file without `icon` removes the icon.
 
 The privacy text appears at `https://pepelke.com/prywatnosc#app-rozliczka` at once. Link to it from the
 project's own pages.
