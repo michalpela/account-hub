@@ -1,6 +1,6 @@
 import { createAuthClient, memoryStore, type AuthClientOptions } from '@account-hub/auth-client'
 import { pickLocale, translator } from '@account-hub/i18n'
-import { brandRoutes, css, cssPath, html, page, securityHeaders, themeContext } from '@account-hub/web'
+import { brandRoutes, css, cssPath, floodLimit, html, page, securityHeaders, themeContext } from '@account-hub/web'
 import express, { type Express } from 'express'
 
 export type DemoConfig = Pick<AuthClientOptions, 'issuer' | 'clientId' | 'clientKey' | 'baseUrl' | 'cookieSecret' | 'fetch' | 'accessCheck'>
@@ -28,6 +28,7 @@ export function createDemoApp(config: DemoConfig): Express {
   app.disable('x-powered-by')
   app.set('trust proxy', 1)
   app.use(securityHeaders(config.baseUrl))
+  app.use(floodLimit((_req, res) => { res.type('text/plain').send('Too many requests') }))
   app.use(themeContext())
   app.get(cssPath, (_req, res) => { res.type('text/css').send(css) })
   for (const route of brandRoutes()) app.get(route.path, route.handler)
