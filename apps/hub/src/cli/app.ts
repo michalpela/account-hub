@@ -1,7 +1,8 @@
 // npm run app -- <command>. Manages the projects (OIDC clients) of the hub. Run it where the database is.
 //   add <file.json> [--update [--texts]]
 //                                add a project from a file, or change an existing one; an update keeps the name,
-//                                description and "listed" (see the administrator panel) unless --texts is given
+//                                description and "listed" (see the administrator panel) unless --texts is given;
+//                                both download the icon again, so run the update after the icon changes
 //   list                         show projects, their key ids and number of users ("no login" for apps without login)
 //   import-users <app-id> <users.json> <result.json> [--dry-run]
 //                                create hub accounts for the users of a project that had its own Google login;
@@ -13,6 +14,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { createDb, dbConfigFromEnv, loadEnv, setAdmin } from '@account-hub/db'
 import { generateAppKey, listApps, parseAppSpec, saveApp } from '../apps.ts'
+import { saveIcon } from '../icons.ts'
 import { importUsers, parseImport } from '../import-users.ts'
 
 const USAGE = 'Usage: app add <file.json> [--update [--texts]] | app list | app admin list | app admin add|remove <email> | app keygen <app-id>'
@@ -91,6 +93,14 @@ async function main(args: string[]): Promise<number> {
     const done = await saveApp(db, spec, { update, texts })
     console.log(`App "${spec.id}" ${done}.`)
     if (update && !texts) console.log('The name, description and "listed" were kept. Use --texts to take them from the file.')
+    try {
+      await saveIcon(db, spec.id, spec.icon)
+    } catch (error) {
+      // the app itself is saved: a missing icon must not stop, for example, a change of its keys
+      console.error(`The icon was NOT saved (${error instanceof Error ? error.message : String(error)}): ${spec.icon ?? ''}`)
+      return 1
+    }
+    if (spec.icon) console.log('Icon saved.')
     return 0
   } finally {
     await db.destroy()

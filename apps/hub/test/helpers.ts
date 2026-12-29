@@ -204,6 +204,16 @@ export class Browser {
   }
 }
 
+/** The start of a PNG file with this size: enough for the checks of the hub. */
+export function pngOf(width: number, height = width): Buffer {
+  const png = Buffer.alloc(33)
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]).copy(png)
+  png.write('IHDR', 12, 'latin1')
+  png.writeUInt32BE(width, 16)
+  png.writeUInt32BE(height, 20)
+  return png
+}
+
 /** Login handler for tests: logs in as the given user without Google. */
 export const loginAs = (accountId: () => string): LoginHandler => async (req, res, provider) => {
   await provider.interactionFinished(req, res, { login: { accountId: accountId() } }, { mergeWithLastSubmission: false })

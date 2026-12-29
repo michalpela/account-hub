@@ -307,6 +307,13 @@ describe('app command', () => {
     expect(run('list')).toBe('pdf\tactive\tno login\thttps://pdf.test/\n')
   })
 
+  it('saves the app also when its icon cannot be downloaded, and says so', async () => {
+    const file = join(dir, 'icon.json')
+    writeFileSync(file, noLoginSpec({ url: 'http://localhost:9/', icon: 'http://localhost:9/icon.png' })) // nothing listens there
+    expect(() => run('add', file)).toThrow(/icon was NOT saved/)
+    expect(await db.selectFrom('apps').select('id').execute()).toEqual([{ id: 'pdf' }])
+  })
+
   it('gives and takes the administrator role of a user who has logged in', async () => {
     await insertUser(db, { email: 'ala@example.com' })
     expect(() => run('admin', 'add', 'nobody@example.com')).toThrow(/must log in first/)

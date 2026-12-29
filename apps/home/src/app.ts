@@ -56,16 +56,18 @@ export function createHomeApp({ config, db, log = createLogger(), fetch, floodLi
     return { id, sub: current.sub, name: user.name, firstName, email: user.email, admin: user.admin !== 0, locale: isLocale(user.locale) ? user.locale : pickLocale(user.locale) }
   }
 
-  const appColumns = ['apps.id', 'apps.name', 'apps.description', 'apps.translations', 'apps.url'] as const
+  const appColumns = ['apps.id', 'apps.name', 'apps.description', 'apps.translations', 'apps.url', 'app_icons.hash as icon'] as const
 
   async function appsFor(user: { id: Buffer; admin: boolean } | undefined, locale: Locale): Promise<{ mine: AppItem[]; available: AppItem[]; noLogin: AppItem[] }> {
     const mine = user
-      ? await db.selectFrom('user_apps').innerJoin('apps', 'apps.id', 'user_apps.app_id').select(appColumns)
+      ? await db.selectFrom('user_apps').innerJoin('apps', 'apps.id', 'user_apps.app_id')
+        .leftJoin('app_icons', 'app_icons.app_id', 'apps.id').select(appColumns)
         .where('user_apps.user_id', '=', user.id).where('apps.login', '=', 1).where('apps.disabled_at', 'is', null)
         .where(mayUseApp(user)).execute()
       : []
     const mineIds = mine.map((a) => a.id)
-    const listed = db.selectFrom('apps').select(appColumns).where('apps.listed', '=', 1).where('apps.disabled_at', 'is', null)
+    const listed = db.selectFrom('apps').leftJoin('app_icons', 'app_icons.app_id', 'apps.id').select(appColumns)
+      .where('apps.listed', '=', 1).where('apps.disabled_at', 'is', null)
       .where('apps.id', '!=', config.clientId).where(mayUseApp(user))
     let available = listed.where('apps.login', '=', 1)
     if (mineIds.length) available = available.where('apps.id', 'not in', mineIds)
@@ -97,6 +99,12 @@ export function createHomeApp({ config, db, log = createLogger(), fetch, floodLi
     res.type('text/css').set('cache-control', 'public, max-age=31536000, immutable').send(css)
   })
   for (const route of brandRoutes()) app.get(route.path, route.handler)
+  // public like the icon on the app's own site; a new picture has a new address
+  app.get('/app-icons/:hash.png', async (req, res) => {
+    const icon = await db.selectFrom('app_icons').select('png').where('hash', '=', req.params.hash).limit(1).executeTakeFirst()
+    if (icon) res.type('image/png').set('cache-control', 'public, max-age=31536000, immutable').send(icon.png)
+    else res.status(404).type('text/plain').send('Not found')
+  })
 
   app.use(auth.router())
   app.use(auth.session())
